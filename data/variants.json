@@ -1,0 +1,17 @@
+{
+  "desc": "같은 틀을 매번 다르게 보이게 하는 변주 규칙. 구현은 아직 없다. 방마다 seed로 굴린다.",
+  "rules": [
+    {"id": "mirror", "name": "좌우 반전", "prob": 0.5, "requires": "template.mirror == true", "note": "격자와 몹, 소품, 함정을 좌우로 뒤집는다. U/D 문 x 는 열 너비를 기준으로 뒤집는다. 문 연결이 안 맞으면 강제로 켠다."},
+    {"id": "optional_groups", "name": "틀의 옵션 그룹", "per_group_prob": 0.5, "note": "틀의 ops 중 6번째 값이 있는 것(o1, o2, c1 ...)을 그룹별로 켜거나 끈다. 모든 그룹은 켜도 꺼도 닿을 수 있음이 mkrooms 검사로 보장된다."},
+    {"id": "hazard_groups", "name": "함정 그룹", "per_group_prob_by_depth": {"0-2": 0.15, "3-5": 0.35, "6+": 0.5}, "note": "hazards 중 opt 값이 있는 것(h1)을 켠다."},
+    {"id": "crumble_swap", "name": "금 간 발판 바꿔치기", "prob": 0.25, "min_depth": 3, "ratio": 0.3, "note": "전투방의 통과 발판 중 30%를 금 간 발판(~)으로 바꾼다. 닿을 수 있음이 깨지지 않게, 바닥에서 첫 발판과 문 가까운 발판은 제외한다."},
+    {"id": "decor_seed", "name": "장식 무작위", "always": true, "note": "횃불, 덩굴, 쇠사슬, 뼈, 이끼 위치를 방 seed로 바꾼다. 판정에는 영향 없음."},
+    {"id": "light_tint", "name": "빛깔", "prob": 0.3, "choices": ["violet", "teal", "amber"], "note": "배경과 조명 색조를 바꾼다. 판정에는 영향 없음."}
+  ],
+  "limits": {
+    "max_gameplay_changes_per_room": 3,
+    "gameplay_changes": ["mirror", "optional_groups", "hazard_groups", "crumble_swap"],
+    "note": "판정에 영향을 주는 변주는 한 방에 3개까지만 적용한다. 방이 어수선해지는 것을 막는다."
+  },
+  "seed": "room.seed = hash(run.seed, room.id)"
+}

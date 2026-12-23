@@ -1,0 +1,38 @@
+{
+  "desc": "방 종류별로 뽑을 수 있는 틀과 가중치. 깊이는 입구가 0이다.",
+  "pools": {
+    "combat": [
+      {"id": "C01", "weight": 3, "min_depth": 1, "max_depth": 9},
+      {"id": "C02", "weight": 3, "min_depth": 1, "max_depth": 9},
+      {"id": "C03", "weight": 3, "min_depth": 1, "max_depth": 9},
+      {"id": "C04", "weight": 2, "min_depth": 2, "max_depth": 9},
+      {"id": "C05", "weight": 2, "min_depth": 2, "max_depth": 9},
+      {"id": "C06", "weight": 3, "min_depth": 1, "max_depth": 9},
+      {"id": "C07", "weight": 2, "min_depth": 2, "max_depth": 9},
+      {"id": "C08", "weight": 2, "min_depth": 3, "max_depth": 9},
+      {"id": "C09", "weight": 3, "min_depth": 1, "max_depth": 9},
+      {"id": "C10", "weight": 2, "min_depth": 3, "max_depth": 9},
+      {"id": "C11", "weight": 2, "min_depth": 2, "max_depth": 9},
+      {"id": "C12", "weight": 1, "min_depth": 4, "max_depth": 9}
+    ],
+    "hazard": [
+      {"id": "H01", "weight": 3, "min_depth": 3, "max_depth": 9},
+      {"id": "H02", "weight": 3, "min_depth": 2, "max_depth": 9}
+    ],
+    "elite": [{"id": "E01", "weight": 1, "min_depth": 3, "max_depth": 9}],
+    "memory": [
+      {"id": "M01", "weight": 3, "min_depth": 1, "max_depth": 9},
+      {"id": "M02", "weight": 2, "min_depth": 2, "max_depth": 9}
+    ],
+    "shop": [{"id": "S01", "weight": 1, "min_depth": 2, "max_depth": 9}],
+    "rest": [{"id": "R01", "weight": 1, "min_depth": 2, "max_depth": 9}],
+    "boss": [{"id": "B01", "weight": 1, "min_depth": 5, "max_depth": 99}]
+  },
+  "selection": {
+    "no_repeat_window": 3,
+    "no_repeat_desc": "최근 3개 방과 같은 틀은 뽑지 않는다. 후보가 모자라면 창을 줄인다.",
+    "size_by_depth": {"0-2": ["1x1", "2x1"], "3-5": ["2x1", "3x1", "1x2", "2x2"], "6+": ["3x1", "2x2", "3x2"]},
+    "size_note": "초반에는 작은 방, 후반에는 큰 방을 가중치 ×2로 선호한다.",
+    "fallback": "조건을 만족하는 틀이 없으면 같은 종류의 아무 틀이나 뽑는다."
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "chapter": 2,
+  "name": "살아있는 소화관",
+  "desc": "던전 자체가 살아 있는 몸인 챕터의 규칙 정의. 구현은 아직 없다. 시안은 game/organ_mock.html. 1장과 같은 방 틀(game/rooms)을 구조로 재사용하고, 질감, 몹, 방 효과, 보스만 바꾼다.",
+  "story_hook": "균열은 상처가 아니라 입이다. 던전은 건축물이 아니라 소화관이고, 주인공을 죽지 않게 한 것은 덜 소화된 것을 더 오래 두려는 쪽이었다. 이 챕터에서 기억(스킬)은 소화되다 남은 조각으로 나온다.",
+  "visual": {
+    "palette": "병든 살색 분홍과 검붉음, 누런 초록(담즙, 소화액), 멍든 보라(혈관). 푸른 달빛은 쓰지 않는다.",
+    "tiles": "벽돌 대신 근육 결과 혈관, 점막 광택. 윗면은 점액이 번들거리고 아랫면은 젖은 광택. 바닥에 융털이 자라 흔들린다.",
+    "layers": {
+      "far": "거대한 장기와 창자 고리가 천천히 맥동한다.",
+      "mid": "힘줄 기둥 사이로 막이 늘어지고, 누런 초록으로 빛나는 구멍이 있다.",
+      "near": "천장에 매달린 용종과 포낭, 가닥이 흔들린다.",
+      "fg": "바닥에서 올라오는 어두운 융털과 천장에서 떨어지는 점액."
+    },
+    "audio": "낮은 심장 박동 하나만 깐다. 몹이 가까울수록 빨라진다. 큰 효과음으로 놀라게 하지 않는다.",
+    "disgust_level": "도트로 보일 정도의 수위(점막, 혈관, 눈). 노골적인 절단/내장 묘사는 쓰지 않는다."
+  },
+  "living_rules": [
+    {"id": "breathing", "name": "숨 쉬는 바닥", "desc": "바닥과 발판이 4~5초 주기로 ±1~2px 오르내린다. 판정 높이도 같이 움직인다(최대 1칸 이내).", "params": {"period_sec": 4.5, "amp_px": 2}, "always": true},
+    {"id": "peristalsis", "name": "연동운동", "desc": "방을 가로지르는 파동이 지나가며 바닥이 순간적으로 솟는다. 파동은 0.8초 전에 띠로 예고된다.", "params": {"interval_sec": 9, "lift_px": 8, "telegraph_sec": 0.8}, "types": ["combat", "elite", "hazard"]},
+    {"id": "mouth_doors", "name": "입이 되는 문", "desc": "문이 입이다. 열리면 침이 늘어지고, 잠기면 이빨이 닫힌다. 문 위에는 눈이 달려 플레이어를 따라본다.", "always": true},
+    {"id": "watching_walls", "name": "따라보는 벽", "desc": "벽의 눈이 플레이어를 따라 눈동자를 움직인다. 플레이어가 한 눈을 3초 이상 정면에서 보고 있으면 그 눈은 감긴다(정면에서 보면 닫힘).", "params": {"eyes_per_room": [2, 5]}, "always": true},
+    {"id": "digestion", "name": "소화 타이머", "desc": "방에 오래 머물면 소화액이 차오른다. 수위는 방 입장 후 시간에 따라 0%에서 100%까지 90초에 걸쳐 오른다. 발판 위 또는 위쪽 문으로 피할 수 있다.", "params": {"full_after_sec": 90, "dps_when_touching": 4}, "types": ["combat", "elite", "hazard"], "pits_only": false, "note": "구덩이가 있는 틀(C03, C10, H02)은 구덩이를 소화액으로 채운다. 나머지는 바닥에서부터 차오른다."},
+    {"id": "return_change", "name": "돌아오면 달라짐", "desc": "이미 지나간 방에 다시 들어가면 옵션 그룹(틀의 o1, o2, c1, h1)이 무작위로 바뀌고, 문 하나가 막히거나 새 위치에 생긴다. 한 챕터에서 같은 방이 다시 나오는 경우는 되돌아갈 때뿐이다.", "params": {"regroll_groups": true, "block_door_prob": 0.25}},
+    {"id": "reactive", "name": "반응하는 벽", "desc": "큰 소리(폭발, 대검 내려찍기)에 벽의 혈관이 터지고 가까운 벽 몹이 깨어난다. 조용히 움직이면 깨우지 않는다.", "params": {"wake_radius_px": 96}, "types": ["combat", "elite"]},
+    {"id": "heartbeat", "name": "심장 박동", "desc": "심장 박동에 맞춰 배경 조명이 맥동하고, 몹의 공격 타이밍이 박동에 살짝 끌린다(너무 어렵지 않게 강제하지는 않는다).", "params": {"bpm": 66}, "always": true}
+  ],
+  "modifiers": [
+    {"id": "cramp", "name": "경련", "desc": "2.5초마다 바닥이 한 번 움찔한다. 발판에 서 있으면 위로 튕긴다.", "weight": 3, "min_depth": 2, "types": ["combat", "elite"], "exclude": ["bloat"], "params": {"interval_sec": 2.5}, "reward_mult": 1.2, "tell": "바닥에 근육 결이 두드러진다"},
+    {"id": "bloat", "name": "팽창", "desc": "방이 점점 부풀어 천장이 내려오고 바닥이 올라온다. 20초 후 원래대로.", "weight": 2, "min_depth": 3, "types": ["combat"], "exclude": ["cramp"], "params": {"squeeze_px": 24, "period_sec": 20}, "reward_mult": 1.25, "tell": "벽이 팽팽하게 빛난다"},
+    {"id": "bile_rain", "name": "담즙 비", "desc": "천장에서 소화액 방울이 불규칙하게 떨어진다. 닿으면 2 피해와 둔화.", "weight": 3, "min_depth": 2, "types": ["combat", "hazard"], "exclude": [], "params": {"drops_per_sec": 1.4}, "reward_mult": 1.15, "tell": "천장에서 점액이 길게 늘어진다"},
+    {"id": "swallow", "name": "삼킴", "desc": "방 한쪽 문이 입처럼 흡입한다. 입 방향으로 이동이 느려지고 투사체가 끌려간다.", "weight": 2, "min_depth": 3, "types": ["combat", "elite"], "exclude": [], "params": {"pull_px_per_sec": 30}, "reward_mult": 1.2, "tell": "그쪽 입이 크게 벌어진다"},
+    {"id": "blind_eyes", "name": "눈 폭주", "desc": "벽의 눈이 모두 열려 플레이어를 쏜다(눈알 포탑 숫자 2배). 정면에서 보면 닫히므로 시선을 활용한다.", "weight": 2, "min_depth": 4, "types": ["combat", "elite"], "exclude": [], "params": {"turret_mult": 2}, "reward_mult": 1.3, "tell": "눈이 붉게 충혈된다"}
+  ],
+  "mobs": {
+    "cyst": {"name": "포낭", "cost": 2, "slot": "c", "unlock_depth": 1, "tags": ["ceiling", "bursts"], "desc": "천장에 매달려 있다가 터지며 애벌레 2마리를 쏟는다. 맞히면 터진다."},
+    "larva": {"name": "애벌레", "cost": 1, "slot": "g", "unlock_depth": 1, "tags": ["swarm", "weak"], "desc": "포낭에서 나온다. 바닥을 기어 다가온다."},
+    "tendril": {"name": "덩굴 손", "cost": 3, "slot": "w", "unlock_depth": 1, "tags": ["wall", "melee", "reach"], "desc": "벽에서 뻗어 나와 찌르는 팔. 뿌리를 때려야 한다."},
+    "eye_turret": {"name": "눈알 포탑", "cost": 3, "slot": "w", "unlock_depth": 2, "tags": ["wall", "ranged"], "desc": "담즙 덩이를 포물선으로 쏜다. 정면에서 보면 눈을 감는다."},
+    "ooze": {"name": "소화액 덩이", "cost": 3, "slot": "g", "unlock_depth": 2, "tags": ["acid", "splits"], "desc": "소화액 웅덩이에서 솟아 달려든다. 죽으면 작은 덩이로 갈라진다."},
+    "villus_swarm": {"name": "융털 군체", "cost": 4, "slot": "g", "unlock_depth": 3, "tags": ["floor", "slow"], "desc": "바닥에서 솟는 융털 무리. 밟으면 붙어 느려진다."},
+    "mouth": {"name": "작은 입", "cost": 5, "slot": "w", "unlock_depth": 4, "tags": ["wall", "pull"], "desc": "벽의 입이 당기고 깨문다. 이빨 사이가 약점."}
+  },
+  "slot_note": "방 틀의 spawn 슬롯은 g(지상)와 a(공중)뿐이다. 이 챕터의 w(벽)와 c(천장) 슬롯은 틀의 타일에서 계산한다: w = 벽 타일에 맞닿은 빈 칸(바닥에서 2칸 이상 위), c = 천장 타일 바로 아래 빈 칸. 틀을 고칠 필요는 없다.",
+  "template_reuse": {
+    "all_rooms": ["breathing", "mouth_doors", "watching_walls", "heartbeat"],
+    "pit_templates": ["C03", "C10", "H02"],
+    "pit_rule": "구덩이를 소화액으로 채우고 가시 대신 부식 피해를 준다.",
+    "peristalsis_best": ["C02", "C04", "C09", "E01"],
+    "vertical_templates": ["C07", "C11", "H01"],
+    "vertical_rule": "세로 틀은 소화액이 아래에서 차오르는 압박을 가장 강하게 쓴다(digestion 시간 70초).",
+    "memory_rooms": ["M01", "M02"],
+    "memory_rule": "기억의 받침대를 살점으로 감싸 표현한다. 읽으면 살이 벗겨지며 소화되다 남은 조각이 드러난다.",
+    "shop": "S01",
+    "shop_rule": "행상인이 여기에서는 벽에 박힌 상태로 나온다(같은 존재가 이미 소화되는 중)."
+  },
+  "boss": {
+    "id": "stomach",
+    "name": "위",
+    "template": "B01",
+    "desc": "방 자체가 보스다. 방을 가득 채운 거대한 위벽이 주기적으로 수축하고, 소화액이 차오른다. 플레이어는 보스의 몸 안을 돌아다닌다.",
+    "phases": [
+      {"id": "p1", "name": "수축", "hp_share": 0.4, "rule": "벽이 4초마다 수축해 바닥이 올라온다. 벽의 눈알 포탑 3개를 모두 터뜨리면 위벽이 한 번 열린다.", "weak_points": ["eye_turret"]},
+      {"id": "p2", "name": "분비", "hp_share": 0.35, "rule": "소화액이 90초가 아니라 30초에 걸쳐 차오른다. 천장의 분비선(포낭 군집)을 터뜨리면 수위가 내려간다.", "weak_points": ["cyst"]},
+      {"id": "p3", "name": "역류", "hp_share": 0.25, "rule": "방 전체가 움직인다. 위 입구(문)가 열려 보스 코어가 드러난다. 코어를 때려 끝낸다.", "weak_points": ["core"]}
+    ],
+    "reward": {"kind": "memory", "note": "소화되지 않고 남은 기억 하나. 스킬로 얻는다."}
+  },
+  "graph_overrides": {
+    "rooms_total": [9, 11],
+    "counts": {"combat": [4, 5], "hazard": [1, 1], "elite": [0, 1], "memory": [2, 3], "shop": [0, 1], "rest": [0, 1], "boss": [1, 1]},
+    "note": "1장과 같은 방 수 규칙을 쓴다(chapter_graph.json). 달라지는 것은 휴식방 연출(소화관이 숨 쉬는 쉼터)과 상점 위치뿐이다."
+  }
+}

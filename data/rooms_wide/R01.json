@@ -1,0 +1,1 @@
+{"id":"R01","type":"rest","name":"쉼터","size":[1,1],"tags":["small","rest"],"mirror":true,"notes":"모닥불과 샘. 회복.","doors":[{"side":"L"},{"side":"R"}],"ops":[["-",9,16,20,16],["-",42,16,53,16]],"spawns":[],"props":[{"k":"campfire","x":30,"y":20},{"k":"fountain","x":45,"y":20}],"hazards":[]}

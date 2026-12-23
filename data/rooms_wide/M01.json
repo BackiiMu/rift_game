@@ -1,0 +1,1 @@
+{"id":"M01","type":"memory","name":"기억의 방","size":[1,1],"tags":["small","memory","choice"],"mirror":true,"notes":"받침대 둘. 둘 중 하나만 읽을 수 있다.","doors":[{"side":"L"},{"side":"R"}],"ops":[["#",2,2,57,4],["#",20,19,40,19],["-",5,15,13,15],["-",47,15,55,15]],"spawns":[],"props":[{"k":"memory","x":26,"y":19,"slot":1},{"k":"memory","x":35,"y":19,"slot":2}],"hazards":[]}
