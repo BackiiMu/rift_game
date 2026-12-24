@@ -5,9 +5,14 @@ on:
     branches: [main, mobile-web-preview]
 permissions:
   contents: read
+  pages: write
+  id-token: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       GODOT_VERSION: '4.7-stable'
     steps:
@@ -24,13 +29,22 @@ jobs:
           mv /tmp/templates/templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
       - name: Export
         run: |
-          mkdir -p build/web
+          mkdir -p "$RUNNER_TEMP/rift-web"
           godot --headless --editor --import
-          godot --headless --export-release Web build/web/index.html
-          test -s build/web/index.html
-          test -s build/web/index.wasm
+          ls -la "$HOME/.local/share/godot/export_templates/4.7.stable"
+          test -s "$HOME/.local/share/godot/export_templates/4.7.stable/web_nothreads_release.zip"
+          godot --headless --export-release Web "$RUNNER_TEMP/rift-web/index.html"
+          test -s "$RUNNER_TEMP/rift-web/index.html"
+          test -s "$RUNNER_TEMP/rift-web/index.wasm"
       - uses: actions/upload-artifact@v4
         with:
           name: rift-web
-          path: build/web/
+          path: ${{ runner.temp }}/rift-web/
           if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/rift-web/
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        if: github.ref_name == 'mobile-web-preview' || github.ref_name == 'main'
