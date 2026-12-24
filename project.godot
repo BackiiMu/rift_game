@@ -6,6 +6,10 @@ config/name="Rift"
 run/main_scene="res://scenes/town.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[autoload]
+
+MobileControls="*res://scripts/mobile_controls.gd"
+
 [display]
 
 window/size/viewport_width=480
