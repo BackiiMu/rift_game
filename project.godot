@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Rift"
-run/main_scene="res://scenes/town.tscn"
+run/main_scene="res://scenes/journey.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]

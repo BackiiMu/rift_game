@@ -1,7 +1,10 @@
 class_name Skills
 ## 기술 수치. hits의 frames는 시트의 프레임 번호, box는 발 위치 기준(오른쪽을 볼 때)이다.
 
-const KEY_LABELS := ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "X"]
+## 단축키 칸. 앞의 열 칸은 스킬만, 마지막 X 칸은 기본 공격만 놓는다.
+const KEY_LABELS := ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "C", "X"]
+const KEYCODES := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_A, KEY_S, KEY_D, KEY_F, KEY_Z, KEY_C, KEY_X]
+const BASIC_SLOT := 10
 
 const DATA := {
 	"punch": {"name": "주먹", "short": "주먹", "tag": "기본공격 · 맨손", "desc": "맨손 연타", "basic": true,
@@ -104,6 +107,9 @@ const STEPS := {
 	"bow_air3": {"anim": "bow_air3", "fps": 24.0, "shoot": 8, "arrows": 3, "aim": 28, "arrow_damage": 16, "heavy": true, "hits": []},
 	"bow_up": {"anim": "bow_up", "fps": 24.0, "shoot": 4, "aim": -55, "arrow_damage": 16, "arrow_lift": -320, "heavy": true, "hits": []},
 }
+
+static func is_basic(id: String) -> bool:
+	return DATA[id].get("basic", false)
 
 static func info(id: String) -> Dictionary:
 	return STEPS[id] if STEPS.has(id) else DATA[id]

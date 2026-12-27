@@ -50,8 +50,8 @@ const SKILL_OF := {
 	"대장장이의 유해": "hammer", "나무꾼의 유해": "axe", "좀도둑의 유해": "short",
 }
 
-## 단축키 Q W E R A S D F Z X에 놓인 기술. 빈 칸은 "".
-static var slots: Array[String] = ["", "", "", "", "", "", "", "", "", "great"]
+## 단축키 칸(Skills.KEY_LABELS 순서)에 놓인 기술. 빈 칸은 "". 마지막 칸(X)은 기본 공격이다.
+static var slots: Array[String] = ["", "", "", "", "", "", "", "", "", "", "great"]
 
 ## 대검(기본 무기)과 지금까지 읽어낸 기술, 주먹
 static func owned() -> Array[String]:
@@ -61,32 +61,32 @@ static func owned() -> Array[String]:
 	result.append("punch")
 	return result
 
-## i번 칸에 놓는다. 다른 칸에 있던 기술이면 두 칸을 맞바꾼다.
+## i번 칸에 놓는다. 기본 공격은 X에만, 스킬은 나머지 칸에만 놓인다.
+## 다른 칸에 있던 스킬이면 두 칸을 맞바꾼다.
 static func assign(i: int, id: String) -> void:
-	if not owned().has(id):
+	if not owned().has(id) or Skills.is_basic(id) != (i == Skills.BASIC_SLOT):
 		return
 	var from := slots.find(id)
 	if from >= 0 and from != i:
 		slots[from] = slots[i]
 	slots[i] = id
 
-static func swap(a: int, b: int) -> void:
-	var kept := slots[a]
-	slots[a] = slots[b]
-	slots[b] = kept
-
-## 빈 칸에 놓는다. 이미 놓여 있으면 그대로 둔다.
+## 새로 읽어낸 기술: 기본 공격은 바로 X에 쥐고, 스킬은 빈 칸에 놓는다.
 static func auto_assign(id: String) -> void:
 	if slots.has(id):
 		return
-	var free := slots.find("")
-	assign(free if free >= 0 else 8, id)
+	if Skills.is_basic(id):
+		assign(Skills.BASIC_SLOT, id)
+	else:
+		var free := slots.find("")
+		assign(free if free >= 0 and free < Skills.BASIC_SLOT else 0, id)
 
 static func reset_slots() -> void:
 	slots.fill("")
-	slots[9] = "great"
+	slots[Skills.BASIC_SLOT] = "great"
 	for id in owned():
-		auto_assign(id)
+		if not Skills.is_basic(id):
+			auto_assign(id)
 
 static func grant_all() -> void:
 	if not test_all_skills or memories.size() == SKILL_OF.size():
@@ -94,10 +94,7 @@ static func grant_all() -> void:
 	for title: String in SKILL_OF:
 		if not memories.has(title):
 			memories.append(title)
-	slots.fill("")
-	slots[9] = "great"
-	for id in owned():
-		auto_assign(id)
+	reset_slots()
 
 static func death_lines() -> Array:
 	return DEATHS[clampi(deaths - 1, 0, DEATHS.size() - 1)]

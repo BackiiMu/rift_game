@@ -4,7 +4,7 @@ class_name InputSetup
 const KEYS := {
 	"move_left": [KEY_LEFT], "move_right": [KEY_RIGHT], "move_down": [KEY_DOWN],
 	"jump": [KEY_SPACE], "interact": [KEY_UP], "attack": [KEY_X], "restart": [KEY_ENTER],
-	"skill1": [KEY_Q], "skill2": [KEY_W], "skill3": [KEY_E], "skill4": [KEY_R], "skill5": [KEY_A], "skill6": [KEY_S], "skill7": [KEY_D], "skill8": [KEY_F], "skill9": [KEY_Z], "skill_window": [KEY_K], "dash": [KEY_C, KEY_SHIFT],
+	"skill1": [KEY_Q], "skill2": [KEY_W], "skill3": [KEY_E], "skill4": [KEY_R], "skill5": [KEY_A], "skill6": [KEY_S], "skill7": [KEY_D], "skill8": [KEY_F], "skill9": [KEY_Z], "skill10": [KEY_C], "skill_window": [KEY_K], "dash": [KEY_SHIFT],
 }
 const BUTTONS := {
 	"move_left": JOY_BUTTON_DPAD_LEFT, "move_right": JOY_BUTTON_DPAD_RIGHT, "move_down": JOY_BUTTON_DPAD_DOWN,

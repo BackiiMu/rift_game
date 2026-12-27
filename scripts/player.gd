@@ -135,12 +135,12 @@ func _control() -> void:
 		return
 
 	# X도 다른 키와 똑같은 기술 칸이다. 무기 기술은 누르고 있으면 이어서 나간다.
-	for i in 10:
+	for i in Story.slots.size():
 		var id: String = Story.slots[i]
 		if id == "":
 			continue
-		var action := "attack" if i == 9 else "skill%d" % (i + 1)
-		if Input.is_action_just_pressed(action) or (Input.is_action_pressed(action) and _queued == "" and (i == 9 or Skills.CHAINS.has(id))):
+		var action := "attack" if i == Skills.BASIC_SLOT else "skill%d" % (i + 1)
+		if Input.is_action_just_pressed(action) or (Input.is_action_pressed(action) and _queued == "" and (i == Skills.BASIC_SLOT or Skills.CHAINS.has(id))):
 			_queue(id)
 	if Skills.CHAINS.has(_queued):
 		_attack(_queued)
@@ -213,8 +213,8 @@ func _start(id: String) -> void:
 	for hit in data.hits:
 		_already_hit.append([])
 	_anim = id
-	if id == Skills.PLUNGE and sprite.sprite_frames.has_animation("plunge_%s" % Story.slots[9]):
-		_anim = "plunge_%s" % Story.slots[9]
+	if id == Skills.PLUNGE and sprite.sprite_frames.has_animation("plunge_%s" % Story.slots[Skills.BASIC_SLOT]):
+		_anim = "plunge_%s" % Story.slots[Skills.BASIC_SLOT]
 	_combo_time = sprite.sprite_frames.get_frame_count(_anim) / float(data.fps) + 0.35
 	_stepped = false
 	_shocked = false

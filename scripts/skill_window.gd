@@ -1,247 +1,239 @@
 extends CanvasLayer
-## 스킬창(K). HTML 프로토타입(game/game.js)의 동작을 옮겼다.
-## 카드를 고르고 슬롯을 누르거나 키를 누른다. 끌어 놓기, 더블클릭 자동 배치, 우클릭 해제도 된다.
+## 스킬창(K). 모양과 조작은 Character_editor/game/skill_ui_remake.html 시안을 따른다.
+## 적이 있으면 열리지 않는다. 안내 창도 띄우지 않는다.
 
-const ROWS := [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9]]
-const TABS := [["all", "전체"], ["basic", "기본공격"], ["skill", "스킬"]]
-const KEYCODES := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_A, KEY_S, KEY_D, KEY_F, KEY_Z, KEY_X]
-const GOLD := Color(1.0, 0.72, 0.3)
-const LINE := Color(0.29, 0.25, 0.44)
+const TABS := [["passive", "패시브", 40.0, 40.0], ["basic", "기본 공격", 98.0, 58.0], ["skill", "스킬 공격", 176.0, 58.0]]
+const CELLS := 12
 
 var player: Player
-var tab := "all"
-var selected := ""
-var hovered := ""
-var _root := Control.new()
-var _content: Control
-var _preview := AnimatedSprite2D.new()
-var _info: Label
+var tab := 2
+var cursor := 0
+var registering := false
+var _drag := {}
+var _mouse := Vector2.ZERO
 var _time := 0.0
-var _shown := ""
+var _nodes: Array = []
 
 func _ready() -> void:
 	layer = 9
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
-	_root.size = Vector2(480, 270)
-	add_child(_root)
+	_nodes = SkillUi.layers(self, _draw_art, _draw_words)
 
+func _process(delta: float) -> void:
+	_time += delta
+	if visible:
+		for node: Node2D in _nodes:
+			node.queue_redraw()
+
+func tab_id() -> String:
+	return TABS[tab][0]
+
+## 지금 탭에 보이는 기술(읽어낸 것만)
+func items() -> Array:
+	if tab_id() == "passive":
+		return [] # 패시브는 다음에 추가
+	return Story.owned().filter(func(id: String) -> bool: return Skills.is_basic(id) == (tab_id() == "basic"))
+
+func picked() -> String:
+	var list := items()
+	return list[cursor] if cursor < list.size() else ""
+
+func toggle() -> void:
+	if not visible:
+		# 연출 중이거나 적이 있거나 다른 창이 게임을 멈춘 동안에는 열지 않는다.
+		if get_tree().paused or player.process_mode == Node.PROCESS_MODE_DISABLED \
+				or not get_tree().get_nodes_in_group("mutants").is_empty():
+			return
+	visible = not visible
+	get_tree().paused = visible
+	registering = false
+	_drag = {}
+
+func select(i: int) -> void:
+	if i != cursor:
+		cursor = i
+		registering = false
+
+func set_tab(i: int) -> void:
+	tab = posmod(i, TABS.size())
+	cursor = 0
+	registering = false
+
+func _assign(slot: int, id: String) -> void:
+	Story.assign(slot, id)
+	registering = false
+
+func _confirm() -> void:
+	var id := picked()
+	if id == "":
+		return
+	if tab_id() == "basic":
+		_assign(Skills.BASIC_SLOT, id)
+	else:
+		registering = not registering
+
+# ── 조작 ───────────────────────────────
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("skill_window") and (visible or not get_tree().paused):
+	if event.is_action_pressed("skill_window"):
+		var was := visible
 		toggle()
-		get_viewport().set_input_as_handled()
+		if was != visible:
+			get_viewport().set_input_as_handled()
 		return
 	if not visible:
 		return
-	if event.is_action_pressed("ui_cancel"):
-		toggle()
-		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo and selected != "":
-		var slot := KEYCODES.find(event.physical_keycode)
-		if slot >= 0:
-			Story.assign(slot, selected)
-			selected = ""
-			_rebuild.call_deferred()
-			get_viewport().set_input_as_handled()
-
-func toggle() -> void:
-	visible = not visible
-	get_tree().paused = visible
-	selected = ""
-	hovered = ""
-	if visible:
-		_rebuild()
-
-func _box(color: Color, border: Color, width := 1) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = border
-	box.set_border_width_all(width)
-	box.set_corner_radius_all(3)
-	return box
-
-func _label(text: String, at: Vector2, size := 9, color := Color.WHITE) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.position = at
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(label)
-	return label
-
-func _button(text: String, area: Rect2, border := LINE, fill := Color(0.1, 0.08, 0.16)) -> Button:
-	var button := Button.new()
-	button.position = area.position
-	button.size = area.size
-	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_stylebox_override("normal", _box(fill, border))
-	button.add_theme_stylebox_override("pressed", _box(fill, GOLD))
-	button.add_theme_stylebox_override("hover", _box(fill.lightened(0.08), GOLD))
-	_content.add_child(button)
-	# 글자를 버튼 text로 넣으면 최소 크기가 늘어나 칸이 겹친다. 라벨을 얹는다.
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 8)
-	label.add_theme_constant_override("line_spacing", -3)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(label)
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	return button
-
-func _rebuild() -> void:
-	if _content != null:
-		_content.queue_free()
-	_content = Control.new()
-	_content.size = _root.size
-	_root.add_child(_content)
-
-	var back := Panel.new()
-	back.position = Vector2(6, 6)
-	back.size = Vector2(468, 258)
-	back.add_theme_stylebox_override("panel", _box(Color(0.07, 0.055, 0.12, 0.97), LINE, 2))
-	_content.add_child(back)
-	_label("스킬창 · 읽어낸 기술 %d/%d" % [Story.owned().size(), Skills.DATA.size()], Vector2(16, 12), 12)
-	_button("기본 배치", Rect2(352, 12, 58, 17)).pressed.connect(func() -> void:
-		Story.reset_slots()
-		selected = ""
-		_rebuild.call_deferred())
-	_button("닫기 (K)", Rect2(414, 12, 52, 17)).pressed.connect(toggle)
-	_build_cards()
-	_build_right()
-
-func _build_cards() -> void:
-	for i in TABS.size():
-		var id: String = TABS[i][0]
-		var button := _button(TABS[i][1], Rect2(16 + i * 58, 34, 55, 16), GOLD if tab == id else LINE)
-		button.pressed.connect(func() -> void:
-			tab = id
-			_rebuild.call_deferred())
-	var n := 0
-	for id: String in Skills.DATA:
-		if tab != "all" and (tab == "basic") != Skills.DATA[id].has("basic"):
-			continue
-		_card(id, Rect2(16 + (n % 2) * 114, 54 + (n / 2) * 34, 110, 32))
-		n += 1
-	_label("고른 뒤 슬롯 클릭 또는 키 입력\n더블클릭: 자동 배치 · 우클릭: 비우기", Vector2(16, 228), 8, Color(0.6, 0.56, 0.72))
-
-func _card(id: String, area: Rect2) -> void:
-	var data: Dictionary = Skills.DATA[id]
-	if not Story.owned().has(id):
-		var locked := _button("???\n잠김", area)
-		locked.disabled = true
-		locked.add_theme_stylebox_override("disabled", _box(Color(0.08, 0.07, 0.11), Color(0.2, 0.18, 0.28)))
+	get_viewport().set_input_as_handled()
+	if event is InputEventMouse:
+		_mouse = event.position / SkillUi.SCALE
+		if event is InputEventMouseButton:
+			_click(event)
 		return
-	var slot := Story.slots.find(id)
-	var card := _button("%s\n%s" % [data.name, data.tag], area, GOLD if selected == id else LINE,
-		Color(0.17, 0.13, 0.25) if selected == id else Color(0.1, 0.08, 0.16))
-	if slot >= 0:
-		_label(Skills.KEY_LABELS[slot], area.position + Vector2(area.size.x - 12, 1), 9, GOLD)
-	card.mouse_entered.connect(func() -> void: hovered = id)
-	card.mouse_exited.connect(func() -> void: hovered = "")
-	card.pressed.connect(func() -> void:
-		selected = "" if selected == id else id
-		_rebuild.call_deferred())
-	card.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.double_click:
-			Story.auto_assign(id)
-			selected = ""
-			_rebuild.call_deferred())
-	card.set_drag_forwarding(_drag.bind({"skill": id}, data.name), Callable(), Callable())
-
-func _build_right() -> void:
-	var stage := ColorRect.new()
-	stage.position = Vector2(250, 34)
-	stage.size = Vector2(216, 84)
-	stage.color = Color(0.16, 0.13, 0.25)
-	stage.clip_contents = true
-	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(stage)
-	var ground := ColorRect.new()
-	ground.position = Vector2(0, 72)
-	ground.size = Vector2(216, 12)
-	ground.color = Color(0.1, 0.08, 0.17)
-	stage.add_child(ground)
-	_preview = AnimatedSprite2D.new()
-	_preview.sprite_frames = player.sprite.sprite_frames
-	_preview.centered = false
-	_preview.offset = player.sprite.offset
-	_preview.position = Vector2(100, 72)
-	stage.add_child(_preview)
-	_shown = ""
-
-	_info = _label("", Vector2(250, 121), 9)
-	_info.size = Vector2(216, 30)
-
-	_label("X 키의 기술", Vector2(250, 153), 9, GOLD)
-	var basics := Story.owned()
-	var current: String = Story.slots[9]
-	_label(Skills.DATA[current].name if current != "" else "(비어 있음)", Vector2(354, 153), 9)
-	for step: Array in [[-1, "◀", 328], [1, "▶", 440]]:
-		_button(step[1], Rect2(step[2], 153, 20, 15)).pressed.connect(func() -> void:
-			var at := basics.find(current)
-			var next: int = 0 if at < 0 else posmod(at + step[0], basics.size())
-			Story.assign(9, basics[next])
-			_rebuild.call_deferred())
-
-	for r in ROWS.size():
-		for c in ROWS[r].size():
-			_slot(ROWS[r][c], Rect2(250 + r * 9 + c * 49, 172 + r * 29, 46, 27))
-
-func _slot(i: int, area: Rect2) -> void:
-	var id: String = Story.slots[i]
-	var border := Color(0.75, 0.48, 0.16) if i == 9 else (Color(0.54, 0.47, 0.85) if selected != "" else LINE)
-	var button := _button("\n" + (Skills.DATA[id].short if id != "" else "—"), area, border)
-	_label(Skills.KEY_LABELS[i], area.position + Vector2(3, -1), 9, GOLD)
-	button.mouse_entered.connect(func() -> void: hovered = id)
-	button.mouse_exited.connect(func() -> void: hovered = "")
-	button.pressed.connect(func() -> void:
-		if selected != "":
-			Story.assign(i, selected)
-			selected = ""
+	if not event.is_pressed() or event.is_echo():
+		return
+	if event.is_action("ui_cancel"):
+		if registering:
+			registering = false
 		else:
-			selected = id
-		_rebuild.call_deferred())
-	button.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			Story.slots[i] = ""
-			_rebuild.call_deferred())
-	button.set_drag_forwarding(
-		_drag.bind({"slot": i}, Skills.DATA[id].name) if id != "" else Callable(),
-		func(_at: Vector2, data: Variant) -> bool: return data is Dictionary,
-		func(_at: Vector2, data: Variant) -> void:
-			if data.has("skill"):
-				Story.assign(i, data.skill)
-			else:
-				Story.swap(i, data.slot)
-			selected = ""
-			_rebuild.call_deferred())
-
-func _drag(_at: Vector2, data: Dictionary, text: String) -> Dictionary:
-	var ghost := Label.new()
-	ghost.text = text
-	ghost.add_theme_font_size_override("font_size", 9)
-	_root.set_drag_preview(ghost)
-	return data
-
-## 가리키는 것, 고른 것, 기본공격 순으로 미리보기를 고른다.
-func _process(delta: float) -> void:
-	if not visible or _info == null:
+			toggle()
 		return
-	var id := hovered if hovered != "" else (selected if selected != "" else Story.slots[9])
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		set_tab(tab + (1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1))
+		return
+	var code: int = event.physical_keycode if event is InputEventKey else 0
+	if code == KEY_TAB:
+		set_tab(tab + (-1 if event.shift_pressed else 1))
+	elif code == KEY_ENTER or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A):
+		_confirm()
+	elif event.is_action("ui_left"):
+		select(clampi(cursor - 1, 0, CELLS - 1))
+	elif event.is_action("ui_right"):
+		select(clampi(cursor + 1, 0, CELLS - 1))
+	elif event.is_action("ui_up"):
+		select(clampi(cursor - 4, 0, CELLS - 1))
+	elif event.is_action("ui_down"):
+		select(clampi(cursor + 4, 0, CELLS - 1))
+	elif picked() != "" and Skills.KEYCODES.has(code):
+		_assign(Skills.KEYCODES.find(code), picked()) # 종류가 안 맞는 칸이면 아무 일 없다
+	elif (code == KEY_DELETE or code == KEY_BACKSPACE) and tab_id() == "skill":
+		var at := Story.slots.find(picked())
+		if at >= 0:
+			Story.slots[at] = ""
+
+func _grid(i: int) -> Rect2:
+	return Rect2(40 + (i % 4) * 56, 98 + (i / 4) * 62, 46, 46)
+
+## 마우스가 가리키는 것: {"kind": tab/item/slot/register, "i"}
+func _at(point: Vector2) -> Dictionary:
+	for i in TABS.size():
+		if Rect2(TABS[i][2] - 4, 52, TABS[i][3], 22).has_point(point):
+			return {"kind": "tab", "i": i}
+	for i in CELLS:
+		if _grid(i).has_point(point):
+			return {"kind": "item", "i": i}
+	for i in Skills.KEY_LABELS.size():
+		if tab_id() != "passive" and SkillUi.slot_area(i).has_point(point):
+			return {"kind": "slot", "i": i}
+	if Rect2(469, 228, 120, 17).has_point(point):
+		return {"kind": "register"}
+	return {}
+
+func _click(event: InputEventMouseButton) -> void:
+	var hit := _at(_mouse)
+	var kind: String = hit.get("kind", "")
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		if kind == "slot" and hit.i != Skills.BASIC_SLOT:
+			Story.slots[hit.i] = ""
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not event.pressed:
+		if not _drag.is_empty() and kind == "slot":
+			_assign(hit.i, _drag.id)
+		_drag = {}
+		return
+	match kind:
+		"tab":
+			set_tab(hit.i)
+		"item":
+			select(hit.i)
+			var id := picked()
+			if id == "":
+				return
+			if event.double_click:
+				if tab_id() == "basic":
+					_assign(Skills.BASIC_SLOT, id)
+				else:
+					Story.auto_assign(id)
+			else:
+				_drag = {"id": id, "from": _mouse}
+		"slot":
+			var id: String = Story.slots[hit.i]
+			if registering and picked() != "":
+				_assign(hit.i, picked())
+			elif id != "":
+				_drag = {"id": id, "from": _mouse}
+		"register":
+			_confirm()
+
+# ── 그리기 ─────────────────────────────
+func _draw_art(on: Node2D) -> void:
+	# 맵은 그대로 두고 살짝 어둡게. 왼쪽만 글이 읽히도록 더 누른다.
+	var shade := Color(0.031, 0.024, 0.047)
+	SkillUi.rect(on, 0, 0, 640, 360, Color(shade, 0.5))
+	for x in range(0, 340, 4):
+		SkillUi.rect(on, x, 0, 4, 360, Color(shade, 0.62 * minf(1.0, (340 - x) / 120.0)))
+	for y in range(280, 360, 4):
+		SkillUi.rect(on, 0, y, 640, 4, Color(shade, minf(0.6, (y - 280) / 40.0)))
+	var on_tab: Array = TABS[tab]
+	SkillUi.rect(on, on_tab[2], 71, on_tab[3] - (6 if tab else 8), 2, SkillUi.BLOOD)
+	SkillUi.rect(on, on_tab[2] + 6, 73, 2, 4, SkillUi.DRIP)
+	on.draw_texture(SkillUi.tex("thorn"), Vector2(32, 75))
+	var list := items()
+	for i in CELLS:
+		var id: String = list[i] if i < list.size() else ""
+		var area := _grid(i)
+		SkillUi.socket(on, area, id, 36, _time, i == cursor)
+		if id != "" and Story.slots.has(id):
+			SkillUi.rect(on, area.position.x + 33, area.position.y - 4, 16, 13, SkillUi.DARK)
+			SkillUi.rect(on, area.position.x + 34, area.position.y - 3, 14, 11, SkillUi.DRIP)
+	on.draw_texture(SkillUi.tex("banner"), Vector2(432, 0))
+	SkillUi.socket(on, Rect2(495, 36, 68, 68), "", 48, _time)
+	if picked() != "":
+		SkillUi.icon(on, picked(), Vector2(529 + roundf(sin(_time * 0.9)), 70), 48)
+		on.draw_texture(SkillUi.tex("thorn_s"), Vector2(464, 147))
+	if not _drag.is_empty() and _mouse.distance_to(_drag.from) > 4.0:
+		SkillUi.icon(on, _drag.id, _mouse, 36)
+
+func _draw_words(on: Node2D) -> void:
+	SkillUi.say(on, "기술", Vector2(40, 32), 21, SkillUi.BONE, 0.0)
+	for i in TABS.size():
+		SkillUi.say(on, TABS[i][1], Vector2(TABS[i][2], 62), 10, SkillUi.BONE if i == tab else SkillUi.FAINT, 0.0)
+	var list := items()
+	for i in list.size():
+		var at := Story.slots.find(list[i])
+		if at >= 0:
+			SkillUi.say(on, Skills.KEY_LABELS[at], _grid(i).position + Vector2(41, 3), 7, SkillUi.BONE)
+	var cx := 529.0
+	var id := picked()
 	if id == "":
-		id = "punch"
+		SkillUi.say(on, "읽어낸 패시브가 없다" if tab_id() == "passive" else "비어 있다", Vector2(cx, 130), 10, Color("#c4b4b4"))
+		if tab_id() == "passive":
+			SkillUi.say(on, "세 개까지 지닐 수 있다", Vector2(cx, 150), 8, Color("#94808a"))
+		return
 	var data: Dictionary = Skills.DATA[id]
-	if id != _shown:
-		_shown = id
-		_time = 0.0
-		_preview.animation = id
-		var slot := Story.slots.find(id)
-		_info.text = "%s · %s\n쿨타임 %s초%s" % [data.name, data.desc, str(data.cooldown), "  ·  배치 " + Skills.KEY_LABELS[slot] if slot >= 0 else ""]
-		_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_time += delta
-	var count := _preview.sprite_frames.get_frame_count(id)
-	var length: float = count / data.fps + 0.6
-	_preview.frame = mini(int(fmod(_time, length) * data.fps), count - 1)
+	var basic := tab_id() == "basic"
+	SkillUi.say(on, data.name, Vector2(cx, 123), 13, Color("#f0e6da"))
+	SkillUi.say(on, "기본 공격" if basic else "스킬 공격  ·  %d초" % int(data.cooldown), Vector2(cx, 140), 8, Color("#c89098"))
+	var rows: Array[String] = [""]
+	for word: String in data.desc.split(" "):
+		var longer := (rows[-1] + " " + word).strip_edges()
+		if longer.length() > 15:
+			rows.append(word)
+		else:
+			rows[-1] = longer
+	for i in mini(3, rows.size()):
+		SkillUi.say(on, rows[i], Vector2(cx, 176 + i * 14), 9, SkillUi.BONE)
+	var label := "놓을 키를 누르세요" if registering else ("X에 장착 중" if basic and Story.slots[Skills.BASIC_SLOT] == id else ("⏎  X에 장착" if basic else "⏎  단축키에 등록"))
+	var color := Color.WHITE if registering and sin(_time * 8.0) > 0.0 else Color("#c4b4b4")
+	SkillUi.say(on, label, Vector2(cx, 236), 8.5, color)

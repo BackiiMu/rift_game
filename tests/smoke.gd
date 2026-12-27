@@ -117,7 +117,7 @@ func _run() -> void:
 
 	# X를 누르고 있으면 3타가 이어지고, ↑+X는 띄우고, C는 대시다.
 	var hero: Node = current_scene.player
-	story.slots[9] = "sword"
+	story.slots[10] = "sword"
 	var seen := []
 	target.health = 500
 	target.position = Vector2(200, floor_y)
@@ -167,7 +167,7 @@ func _run() -> void:
 	hero.velocity = Vector2.ZERO
 	hero._cooldowns.clear()
 	hero.skill = ""
-	story.slots[9] = "great"
+	story.slots[10] = "great"
 	target.health = 500
 	seen = []
 	await wait(20)
@@ -181,13 +181,13 @@ func _run() -> void:
 	Input.action_release("attack")
 	check(seen.slice(0, 3) == ["great1", "great2", "great"], "대검 3타 %s 피해 %d" % [seen, 500 - target.health])
 
-	# 무기마다 3타·띄우기·공중 연타. Q에 놓아도 콤보가 나간다.
+	# 무기마다 3타·띄우기·공중 연타. 무기는 X에만 놓는다.
 	var skills: GDScript = load("res://scripts/skills.gd")
 	for weapon: String in ["great", "short", "bow", "hammer", "axe", "spear"]:
-		for key: String in (["attack", "skill1"] if weapon == "axe" else ["attack"]):
+		for key: String in ["attack"]:
 			await wait(70)
 			story.slots.fill("")
-			story.slots[9 if key == "attack" else 0] = weapon
+			story.slots[10] = weapon
 			hero.position = Vector2(80, floor_y)
 			hero.velocity = Vector2.ZERO
 			hero._cooldowns.clear()
@@ -210,7 +210,7 @@ func _run() -> void:
 		hero.velocity = Vector2.ZERO
 		hero._cooldowns.clear()
 		hero.skill = ""
-		story.slots[9] = weapon
+		story.slots[10] = weapon
 		await wait(2) # 옮긴 뒤 공중 판정이 반영될 때까지
 		Input.action_press("attack")
 		await wait(4)
@@ -228,7 +228,7 @@ func _run() -> void:
 		Input.action_release("interact")
 		check(air == weapon + "_air1" and up == weapon + "_up", "%s 공중 %s 띄우기 %s" % [weapon, air, up])
 	story.slots.fill("")
-	story.slots[9] = "great"
+	story.slots[10] = "great"
 
 	# 공중에서 ↓+X: 내려찍기
 	await wait(40)

@@ -29,6 +29,18 @@ func press(action: String) -> void:
 	Input.parse_input_event(event)
 	await wait(3)
 
+func press_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	await wait(2)
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	await wait(3)
+
 func dialogue() -> Node:
 	for child in current_scene.get_children():
 		if child.has_method("advance") and child.visible:
@@ -61,32 +73,41 @@ func _run() -> void:
 	check(dialogue() != null, "유품의 기억이 열림")
 	await close_dialogue()
 	check(story.memories.size() == 1, "읽은 기억 1")
-	check(story.slots[0] == "sword" and current_scene.player.skill == "sword", "검 기술을 얻고 바로 펼침")
+	check(story.slots[10] == "sword" and current_scene.player.skill == "sword", "검의 기억을 읽으면 X에 쥐고 바로 펼침")
 	await wait(60)
-	await press("skill1")
-	check(current_scene.player.skill == "sword", "Q로 다시 사용")
 
-	# 스킬창: K로 열고, 카드를 골라 키를 누르면 옮겨진다.
+	# 스킬창: K로 열고, 기본 공격은 X에만, 스킬은 Q~C에만 놓인다.
 	await press("skill_window")
 	var window: CanvasLayer = player.get_node("SkillWindow")
 	check(window.visible and paused, "K로 스킬창 열림")
-	window.selected = "sword"
-	var key := InputEventKey.new()
-	key.physical_keycode = KEY_D
-	key.pressed = true
-	Input.parse_input_event(key)
-	await wait(3)
-	check(story.slots[6] == "sword" and story.slots[0] == "", "검을 D로 옮김")
-	window.selected = "sword"
-	key = key.duplicate()
-	key.physical_keycode = KEY_X
-	Input.parse_input_event(key)
-	await wait(3)
-	check(story.slots[9] == "sword" and story.slots[6] == "great", "X와 맞바꿈")
-	story.reset_slots()
-	check(story.slots[9] == "great" and story.slots[0] == "sword", "기본 배치 복원")
+	window.set_tab(1)
+	check(window.items() == ["great", "sword", "punch"], "기본 공격 탭 %s" % [window.items()])
+	await press_key(KEY_D)
+	check(story.slots[6] == "", "기본 공격은 스킬 칸에 안 놓임")
+	await press_key(KEY_X)
+	check(story.slots[10] == "great", "X를 눌러 대검 장착")
+	story.memories.append("문지기의 유해")
+	window.set_tab(2)
+	await press_key(KEY_C)
+	check(story.slots[9] == "glaive", "양날창을 C에 놓음")
+	await press_key(KEY_X)
+	check(story.slots[10] == "great", "스킬은 X에 안 놓임")
+	await press_key(KEY_ENTER)
+	check(window.registering, "Enter로 등록 대기")
+	await press_key(KEY_Q)
+	check(story.slots[0] == "glaive" and story.slots[9] == "", "Q로 옮김")
+	await press_key(KEY_DELETE)
+	check(story.slots[0] == "", "Delete로 비움")
+	window.set_tab(0)
+	check(window.items().is_empty(), "패시브는 아직 없음")
 	await press("skill_window")
 	check(not window.visible and not paused, "K로 닫힘")
+	var foe := Node2D.new()
+	foe.add_to_group("mutants")
+	current_scene.add_child(foe)
+	await press("skill_window")
+	check(not window.visible and not paused, "적이 있으면 안 열림")
+	foe.free()
 
 	player.position.x = 868
 	await wait(5)
