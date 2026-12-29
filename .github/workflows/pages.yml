@@ -1,0 +1,53 @@
+name: web
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.7-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and web templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          cd "$RUNNER_TEMP"
+          curl -fsSLO $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -fsSLO $base/Godot_v${GODOT}_export_templates.tpz
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip
+          dir="$HOME/.local/share/godot/export_templates/${GODOT/-/.}"
+          mkdir -p "$dir"
+          unzip -q -j Godot_v${GODOT}_export_templates.tpz 'templates/web_*' 'templates/version.txt' -d "$dir"
+          mv Godot_v${GODOT}_linux.x86_64 godot
+      - name: Export
+        run: |
+          mkdir -p build/web
+          "$RUNNER_TEMP/godot" --headless --path . --import
+          "$RUNNER_TEMP/godot" --headless --path . --export-release Web build/web/index.html
+          test -s build/web/index.wasm && test -s build/web/index.pck
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
