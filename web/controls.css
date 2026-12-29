@@ -1,0 +1,49 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: #0b0a10; }
+body {
+  height: 100dvh;
+  display: grid;
+  gap: 6px;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  grid-template: "top top top" auto "pad game actions" minmax(0, 1fr) / minmax(120px, 18%) minmax(0, 1fr) minmax(150px, 22%);
+}
+#game { grid-area: game; width: 100%; height: 100%; border: 0; }
+
+button {
+  min-width: 0;
+  min-height: 34px;
+  font: 600 14px system-ui, sans-serif;
+  color: #e8e6f2;
+  background: #24212f;
+  border: 1px solid #6b6684;
+  border-radius: 8px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+button.on { background: #6b5bb5; border-color: #fff; }
+
+#top { grid-area: top; display: flex; justify-content: center; gap: 6px; padding-top: 4px; }
+#top button { padding: 0 14px; }
+
+#pad {
+  grid-area: pad;
+  align-self: end;
+  display: grid;
+  gap: 4px;
+  padding: 0 0 8px 8px;
+  grid-template: ". up ." "left . right" ". down ." / 1fr 1fr 1fr;
+}
+#pad button { aspect-ratio: 1; font-size: 22px; touch-action: none; }
+.up { grid-area: up; } .left { grid-area: left; } .right { grid-area: right; } .down { grid-area: down; }
+
+#actions { grid-area: actions; align-self: end; display: grid; gap: 8px; padding: 0 8px 8px 0; }
+#skills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#main button { aspect-ratio: 1; border-radius: 50%; }
+
+/* 세로 화면: 게임은 위, 조작부는 아래 */
+@media (orientation: portrait) {
+  body { grid-template: "top top" auto "game game" minmax(0, 1fr) "pad actions" auto / 2fr 3fr; }
+}

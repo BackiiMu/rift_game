@@ -36,8 +36,9 @@ jobs:
         run: |
           mkdir -p build/web
           "$RUNNER_TEMP/godot" --headless --path . --import
-          "$RUNNER_TEMP/godot" --headless --path . --export-release Web build/web/index.html
-          test -s build/web/index.wasm && test -s build/web/index.pck
+          "$RUNNER_TEMP/godot" --headless --path . --export-release Web build/web/game.html
+          test -s build/web/game.wasm && test -s build/web/game.pck
+          cp web/index.html web/controls.css web/controls.js build/web/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
