@@ -141,35 +141,36 @@ func _run() -> void:
 	await _place(80)
 	Story.assign(0, "grave")
 	await _key("skill1")
-	await _wait(52)
+	await _wait(ceili(PracticeArt.duration("grave") * 60.0))
 	_check(player.arts._legion.size() == 5, "망자 다섯 소환")
 	await _wait(60)
 	_check(foe.health < HP, "망자가 독립적으로 공격")
 	var before := foe.health
 	await _key("skill1")
+	await _wait(80)
 	_check(player.arts._legion.is_empty() and foe.health < before, "재입력으로 망자 폭발")
 
-	await _place(59)
+	await _place(93)
 	Story.assign(1, "hole")
 	var from := foe.position.x
 	await _key("skill2")
-	await _wait(85)
+	await _wait(ceili((PracticeArt.event("hole", "open", 2.0) + 0.85) * 60))
 	_check(not player.arts._hole.is_empty() and foe.position.x > from + 7.0 and foe.health < HP, "블랙홀이 적을 끌어당기고 피해")
-	await _wait(130)
+	await _wait(200)
 	_check(player.arts._hole.is_empty() and foe.health < HP - 56, "블랙홀 폭발 후 종료")
 
 	await _place(70)
 	Story.assign(2, "bloom")
 	await _key("skill3")
-	await _wait(68)
+	await _wait(ceili((PracticeArt.event("bloom", "cut", 2.65) + 0.15) * 60.0))
 	_check(not player.arts._storm.is_empty() and foe.health <= HP - 62, "벚꽃 발도 피해와 꽃보라")
-	await _wait(90)
+	await _wait(190)
 	_check(player.arts._storm.is_empty(), "꽃보라 종료")
 
 	await _place(44)
 	Story.assign(0, "mixed_rush")
 	await _key("skill1")
-	await _wait(220)
+	await _wait(ceili(PracticeArt.duration("mixed_rush") * 60.0))
 	_check(player.arts._beat == 20 and foe.health < HP, "혼합 난무 20연격 실행")
 
 	await _place(60)
@@ -178,7 +179,7 @@ func _run() -> void:
 	for i in 3:
 		await _key("skill1")
 	_check(player.arts._shots.size() == 4 and foe._slow_scale == 0.0, "시간 정지 화살 방향·연사 입력")
-	await _wait(168)
+	await _wait(ceili(PracticeArt.duration("bow_still") * 60.0 + 24.0))
 	_check(player.arts._shots.is_empty() and foe.health < HP, "시간 정지 해제 후 화살 피해")
 
 	var missed: Array[String] = []
@@ -193,7 +194,7 @@ func _run() -> void:
 		await _key("skill1")
 		if player.skill != id:
 			missed.append(id)
-		await _wait(225)
+		await _wait(maxi(225, ceili(PracticeArt.duration(id) * 60) + 5))
 	_check(missed.is_empty(), "스킬 전체를 장착해 단축키로 발동 %s" % [missed])
 
 	quit(1 if failed else 0)

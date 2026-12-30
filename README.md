@@ -64,6 +64,8 @@ Godot Project Manager에서 이 폴더를 가져와 F5. 또는 `Godot --path .`.
 초기 단축키에서 E는 망자 소환, R은 검은 손 블랙홀, A는 벚꽃 발도, S는 혼합 난무다.
 K의 스킬 공격 탭에서 이전·다음 버튼, Page Up·Page Down 또는 방향키로 나머지 기술을 찾을 수 있다.
 무기 연습장 자료는 [동봉 라이선스](LICENSE.weapon-practice.txt)를 따른다.
+전투 모션과 이펙트 프레임은 `tools/weapon_practice_source/`에 보관한 연습장 렌더러로 만든다.
+Node 22.15 이상에서 `node tools/export_practice.mjs`를 실행하면 Godot에서 사용하는 `assets/practice/` 아틀라스를 다시 만들 수 있다.
 
 ## 규칙 중 아직 없는 것
 

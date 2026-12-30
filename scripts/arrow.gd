@@ -2,9 +2,6 @@ class_name Arrow
 extends Node2D
 ## 화살과 무기 투척. 이동 구간 전체에서 적과 지형을 검사한다.
 
-const EDGE := Color("#4d7fd0")
-const BLUE := Color("#9fd4ff")
-const CORE := Color("#f2fbff")
 const HIT_REACH := {"disc": 15.0, "wave": 13.0, "spear": 7.0, "ice": 5.0, "fire": 5.0}
 
 signal hit
@@ -17,6 +14,7 @@ var life := 1.4
 var kind := "arrow"
 var caster: Player
 var pierce := false
+var charged_art := false
 var steer := false
 var bounces := 0
 var parked := false
@@ -136,33 +134,25 @@ func _finish(at: Vector2) -> void:
 	queue_free()
 
 func _draw() -> void:
-	var d := velocity.normalized()
-	var side := d.orthogonal()
+	var id := "projectile_charge" if charged_art else "projectile_arrow"
+	var angle := velocity.angle()
+	var at := Vector2.ZERO
+	var face := 1.0
+	var loop := false
 	match kind:
-		"spear", "disc":
-			if kind == "disc":
-				d = Vector2.from_angle(_age * 28.0)
-				side = d.orthogonal()
-			draw_line(-17.0 * d, 16.0 * d, EDGE, 2)
-			draw_line(-14.0 * d, 13.0 * d, BLUE, 1)
-			draw_colored_polygon(PackedVector2Array([25.0 * d, 12.0 * d - 3.0 * side, 13.0 * d + 3.0 * side]), CORE)
-			if kind == "disc":
-				draw_arc(Vector2.ZERO, 24.0, -_age * 28.0, TAU - _age * 28.0 - 0.9, 22, Color(BLUE, 0.55), 2)
-				draw_colored_polygon(PackedVector2Array([-25.0 * d, -12.0 * d + 3.0 * side, -13.0 * d - 3.0 * side]), CORE)
+		"spear":
+			id = "projectile_spear"
+		"disc":
+			id = "projectile_disc"
+			angle = 0.0
+			loop = true
 		"wave":
-			draw_set_transform(Vector2.ZERO, 0.45 * signf(d.x), Vector2(0.55, 1.0))
-			draw_arc(Vector2.ZERO, 21, -1.45, 1.45, 16, EDGE, 7)
-			draw_arc(Vector2.ZERO, 23, -1.37, 1.37, 16, BLUE, 4)
-			draw_arc(Vector2.ZERO, 25, -1.15, 1.15, 16, CORE, 1)
+			id = "projectile_wave"
+			face = signf(velocity.x)
+			angle = 0.0
+			at.y = 16.0
 		"fire":
-			draw_line(-14.0 * d, Vector2.ZERO, Color("#bf4223"), 5)
-			draw_circle(Vector2.ZERO, 5, Color("#f78043"))
-			draw_circle(d * 2.0, 2, Color("#fff0a7"))
-		"ice":
-			draw_colored_polygon(PackedVector2Array([11.0 * d, -6.0 * d + 4.0 * side, -14.0 * d, -6.0 * d - 4.0 * side]), BLUE)
-			draw_line(-12.0 * d, 9.0 * d, CORE, 1)
-		_:
-			draw_line(-18.0 * d, 4.0 * d, Color(BLUE, 0.55), 2.0 if pierce else 1.0)
-			draw_line(-10.0 * d, 5.0 * d, CORE, 1.0)
-			if pierce:
-				draw_line(-24.0 * d, 1.0 * d, Color(EDGE, 0.65), 3.0)
+			id = "magic_fire"
+			face = signf(velocity.x) if absf(velocity.x) > 0.01 else 1.0
+			angle = velocity.angle() if face > 0.0 else velocity.angle() - PI
+	PracticeArt.draw_frame(self, PracticeArt.sample(id, _age, "front", loop), at, face, angle)

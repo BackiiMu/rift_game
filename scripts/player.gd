@@ -123,6 +123,9 @@ func _control(delta: float) -> void:
 	var axis := signf(Input.get_axis("move_left", "move_right"))
 	if _dash_time > 0.0:
 		return
+	if arts.locks_caster():
+		velocity.x = 0.0
+		return
 	if skill != "":
 		# 내딛는 힘은 서서히 준다. 방향키를 누르면 조금 밀 수 있다.
 		velocity.x = move_toward(velocity.x, axis * 30.0, 14.0)
@@ -288,7 +291,9 @@ func attack_direction(fallback := true) -> Vector2:
 
 func start_plunge(weapon: String) -> void:
 	arts.cancel()
-	_start(Skills.PLUNGE, "glaive" if weapon == "twin" else weapon)
+	var style := "glaive" if weapon == "twin" else weapon
+	arts._plunge_style = style
+	_start(Skills.PLUNGE, style)
 	_already_hit = [[]]
 	_queued = ""
 
@@ -342,10 +347,11 @@ func _update_skill() -> void:
 	# 대검이 땅을 치는 순간의 충격파
 	if data.has("shock_frame") and not _shocked and frame >= data.shock_frame:
 		_shocked = true
-		var wave := Shockwave.new()
-		wave.position = position + Vector2(data.shock_x * facing, 0)
-		wave.scale = Vector2.ONE * data.get("shock_size", 1.0)
-		get_parent().add_child(wave)
+		if PracticeArt.clip(skill).is_empty():
+			var wave := Shockwave.new()
+			wave.position = position + Vector2(data.shock_x * facing, 0)
+			wave.scale = Vector2.ONE * data.get("shock_size", 1.0)
+			get_parent().add_child(wave)
 		last_heavy = true
 		hit_landed.emit()
 	if data.has("fly"):
@@ -391,9 +397,10 @@ func _plunge() -> void:
 		velocity = Vector2(0, Skills.PLUNGE_SPEED)
 		_hit_area(Skills.PLUNGE_BOX, Skills.PLUNGE_DAMAGE, 40.0, 260.0, _already_hit[0])
 		return
-	var wave := Shockwave.new()
-	wave.position = position
-	get_parent().add_child(wave)
+	if PracticeArt.clip("land_" + arts._plunge_style).is_empty():
+		var wave := Shockwave.new()
+		wave.position = position
+		get_parent().add_child(wave)
 	_start("plunge_land")
 	_hit_area(Skills.IMPACT_BOX, Skills.IMPACT_DAMAGE, 150.0, -230.0, [])
 

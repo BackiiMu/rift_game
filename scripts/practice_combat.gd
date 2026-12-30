@@ -54,6 +54,8 @@ var _air := false
 var _sequence := {}
 var _shots: Array[Vector2] = []
 var _rain_at := Vector2.ZERO
+var _cast_at := Vector2.ZERO
+var _plunge_style := "sword"
 var _spear: Arrow
 var _disc: Arrow
 var _bound: Mutant
@@ -71,6 +73,9 @@ func _ready() -> void:
 func casting() -> bool:
 	return _id != "" and player.skill == _id
 
+func locks_caster() -> bool:
+	return casting() and _id in ["grave", "hole", "bloom"]
+
 func direction_combo(weapon: String, direction: Vector2) -> bool:
 	if weapon == "spear" and _live(_spear):
 		return follow_up("spear_throw", true, direction)
@@ -85,9 +90,9 @@ func follow_up(id: String, from_combo := false, direction := Vector2.ZERO) -> bo
 		"grave":
 			if _legion.is_empty():
 				return false
-			for spirit: Dictionary in _legion:
-				_burst_spirit(spirit)
-			_legion.clear()
+			for i in _legion.size():
+				if not _legion[i].has("detonate"):
+					_legion[i].detonate = maxf(0.0, _legion[i].age) + i * 0.13
 			return true
 		"bow_still":
 			if _id == id:
@@ -151,6 +156,17 @@ func start(id: String, action: String) -> void:
 	_aim = player.attack_direction()
 	if not is_zero_approx(_aim.x):
 		player.facing = int(signf(_aim.x))
+	_cast_at = player.position
+	effects.cast_at(_cast_at, player.facing)
+	if id in ["grave", "hole", "bloom", "mixed_rush", "bow_still"]:
+		_duration = PracticeArt.duration(id)
+		match id:
+			"grave":
+				_cue = PracticeArt.clip(id).cue
+			"hole":
+				_cue = PracticeArt.event(id, "open", _cue)
+			"bloom":
+				_cue = PracticeArt.event(id, "cut", _cue)
 	_air = not player.is_on_floor()
 	_falling = false
 	_motion = Vector2.ZERO
@@ -167,17 +183,10 @@ func start(id: String, action: String) -> void:
 	elif id == "bow_rain":
 		_rain_at = _hand() + Vector2(85 * player.facing, 0)
 		_projectile("rain_signal", _hand(), Vector2.UP, 390, 0, false, 0.46)
-	elif id == "hole":
-		effects.flash("rift", _hand(), Vector2(25 * player.facing, -35), 0.8)
-	elif id == "bloom":
-		effects.flash("petals", _hand(), Vector2(74 * player.facing, 0), 1.3)
-	elif id == "grave":
-		effects.flash("grave_ring", player.position, Vector2(48, 0), 0.9)
 
 func cancel() -> void:
 	_id = ""
 	_shots.clear()
-	effects.charge_level = 0
 
 func update(delta: float) -> void:
 	for id: String in _sequence.keys():
@@ -200,13 +209,10 @@ func _update_cast(delta: float) -> void:
 		_aim = player.attack_direction()
 		player.sprite.pause()
 		player.sprite.frame = mini(1 + int(_charge * 3.0), player.sprite.sprite_frames.get_frame_count(player.sprite.animation) - 1)
-		effects.charge_at = _hand()
-		effects.charge_level = _level() + 1
 		if held and _charge < 1.05:
 			return
 		_charging = false
 		_play(PracticeMoves.DATA[_id].anim, _duration)
-		effects.charge_level = 0
 	_elapsed += delta
 	if _id == "bow_still":
 		for enemy: Mutant in get_tree().get_nodes_in_group("mutants"):
@@ -216,7 +222,6 @@ func _update_cast(delta: float) -> void:
 			enemy.slow_for(0.14, 0.24)
 	elif _id == "bow_rain" and _elapsed < _cue:
 		_rain_at.x = clampf(_rain_at.x + player.attack_direction(false).x * delta * 140.0, player.position.x - 150.0, player.position.x + 150.0)
-		effects.flash("spark", _rain_at + Vector2(0, 21), Vector2(8, 0), 0.10)
 
 	if _elapsed < _motion_until:
 		player.velocity = _motion
@@ -264,7 +269,6 @@ func _repeat(held: bool) -> void:
 			_burst(player.position + Vector2(0, -23), box.size.x * 0.5, spec[2], pull, 0)
 		else:
 			_strike(box, spec[2], pull)
-		_swipe("thrust" if _id == "spear_flurry" else "arc", box.size.x * 0.60)
 		_beat += 1
 	if not free:
 		var axis := player.attack_direction(false).x
@@ -275,7 +279,6 @@ func _repeat(held: bool) -> void:
 		if FINISHERS.has(_id):
 			var last: Array = FINISHERS[_id]
 			_strike(last[1], last[0], 145.0, -80.0, true)
-			_swipe("cross" if _id == "twin_split" else "arc", 55)
 		_finish()
 
 func _act() -> void:
@@ -283,17 +286,15 @@ func _act() -> void:
 		"grave":
 			_summon()
 		"hole":
-			var center := _hand() + Vector2(87 * player.facing, -20)
-			var foe := _target(_hand(), _aim, 142, 60)
-			if foe != null:
-				center = Vector2(lerpf(center.x, foe.body_rect().get_center().x, 0.55), center.y)
-			_hole = {"at": center, "age": 0.0, "tick": 0.0, "from": _hand(), "face": player.facing}
+			var center := _cast_at + Vector2(146 * player.facing, -76)
+			var snap := PracticeArt.event("hole", "snap", _elapsed + 2.83)
+			_hole = {"at": center, "age": 0.0, "tick": 0.0, "snap": snap - _elapsed}
 		"bloom", "sword_moon":
 			var grand := _id == "bloom"
 			var reach := 420.0 if grand else 200.0
 			_strike(Rect2(-39, -123, reach + 39, 160), 62 if grand else 32, 80, -145, true)
-			_swipe("screen_cut", reach)
-			_storm = {"at": player.position, "face": player.facing, "reach": reach, "age": 0.0, "tick": 0.0, "grand": grand}
+			var delay := PracticeArt.event("bloom", "storm", _elapsed + 0.37) - _elapsed if grand else 0.36
+			_storm = {"at": _cast_at, "face": player.facing, "reach": reach, "age": 0.0, "tick": delay, "grand": grand}
 		"spear_throw", "twin_disc":
 			var spear := _id == "spear_throw"
 			var shot := _projectile("spear" if spear else "disc", _hand(), _aim, 375 if spear else 265, 24 if spear else 13, not spear, 2.8)
@@ -307,7 +308,6 @@ func _act() -> void:
 				player.start_plunge(str(PracticeMoves.DATA[_id].weapon))
 			else:
 				_strike(Rect2(-24, -75, 78, 77), 20, 20, -310, true)
-				_swipe("rise", 58)
 				player.velocity.y = -270
 				if _id in ASCENTS:
 					_open_chain(_id, 1, 0.9)
@@ -322,19 +322,15 @@ func _act() -> void:
 			var great := _id == "great_heavy"
 			var reach := (68 if great else 44) + level * 26
 			_strike(_line_box(reach, 66 if great else 38), (24 if great else 17) + level * 12, 100 + level * 65, -95, true)
-			_swipe("arc" if great else "thrust", reach)
 			if level == 2 and great:
 				_projectile("wave", _hand(), Vector2(player.facing, 0), 345, 20, true)
 		"great_drag":
 			_motion = Vector2(290 * player.facing, player.velocity.y)
 			_motion_until = _duration
-			_swipe("thrust", 61)
 		"great_wave":
 			_projectile("wave", _hand() + Vector2(0, 7), Vector2(player.facing, 0), 335, 27, true)
-			_swipe("rise", 57)
 		"sword_iaido":
 			_strike_path(_hand(), _hand() + _aim * 86.0, 11.0, 21, 70.0)
-			effects.flash("screen_cut", _hand(), _aim * 105.0, 0.24)
 			_motion = _aim * 550.0
 			_motion_until = _elapsed + 0.14
 			player._invulnerable = maxf(player._invulnerable, 0.20)
@@ -353,6 +349,7 @@ func _act() -> void:
 			var ricochet := _id == "bow_ricochet"
 			var shot := _projectile("ricochet" if ricochet else "arrow", _hand(), _aim, 390 + level * 100, 17 + level * 10, level == 2)
 			shot.bounces = 4 if ricochet else 0
+			shot.charged_art = level == 2
 			if _id == "bow_backstep":
 				_motion = Vector2(-225 * player.facing, -75)
 				_motion_until = _elapsed + 0.17
@@ -365,22 +362,27 @@ func _act() -> void:
 		"chain_sweep", "fist_sweep":
 			var chain := _id == "chain_sweep"
 			_strike(Rect2(0, -25, 92 if chain else 52, 25), 16, -130 if chain else 32, -185, true)
-			_swipe("arc", 71 if chain else 43)
 		"fire":
 			var spark := _projectile("fire", _hand(), _aim, 280, 0, false, 0.7)
 			spark.impact.connect(func(at: Vector2) -> void:
 				if player.health > 0:
 					_burst(at, 32, 27, 110, -85)
-					effects.flash("fire", at, Vector2(35, 0), 0.42))
+					effects.play("fire_burst", at, 1.0))
 		"lightning":
 			_lightning()
 		"ice":
-			_projectile("ice", _hand(), _aim, 375, 20, true)
+			effects.play("ice", player.position, player.facing)
+			var cast_origin := player.position
+			for enemy: Mutant in get_tree().get_nodes_in_group("mutants"):
+				var offset := enemy.body_rect().get_center() - cast_origin
+				if enemy.alive() and offset.x * player.facing >= 9.0 and offset.x * player.facing < 120.0 and absf(offset.y) < 45.0:
+					player.deal_damage(enemy, 20, 28.0 * player.facing, -60.0, true)
+					enemy.slow_for(1.1, 0.18)
 		"blood_pact":
 			player.health = maxi(1, roundi(player.health * 0.2))
 			player.health_changed.emit(player.health, player.max_health)
 			pact_time = 10.0
-			effects.flash("blood", _hand(), Vector2(56, 0), 0.75)
+			effects.play("blood_pact", player.position, player.facing)
 
 func _catch() -> void:
 	var start_at := _hand()
@@ -390,8 +392,9 @@ func _catch() -> void:
 		enemy = _target(start_at, _aim, 48 if _id == "fist_grab" else 130, 19)
 	if enemy != null:
 		destination = enemy.body_rect().get_center()
-	if _id != "fist_grab":
-		effects.flash("chain", start_at, destination - start_at, 0.33)
+	if _id == "chain_reel":
+		var span := destination - start_at
+		effects.play("chain_link", start_at, 1.0, span.angle(), span.length() / 120.0, 0.26)
 	match _id:
 		"chain_reel":
 			_motion = (destination - start_at).limit_length(122) / 0.24
@@ -401,7 +404,6 @@ func _catch() -> void:
 		"chain_fling":
 			if enemy != null:
 				player.deal_damage(enemy, 28, -192.0 * player.facing, -160.0, true)
-				effects.flash("arc", destination, Vector2(-63 * player.facing, -30), 0.36)
 			_bound_time = 0.0
 		_:
 			if enemy != null:
@@ -433,7 +435,6 @@ func _finish_grab(vertical: float) -> void:
 		var slam := vertical > 0.0
 		var push := player.facing * (-185 if slam else 66)
 		player.deal_damage(_bound, 23 if slam else 16, push, -330.0 if throw_up else (-124.0 if slam else -60.0), true)
-		_swipe("rise" if throw_up else "arc", 34)
 	_bound_time = 0.0
 
 func _land_leap() -> void:
@@ -444,11 +445,11 @@ func _land_leap() -> void:
 		player.velocity = Vector2(player.attack_direction(false).x * 120.0, 440.0)
 		return
 	_burst(player.position + Vector2(0, -12), 55, 34, 180.0, -165.0)
-	effects.flash("ground", player.position, Vector2(64, 0), 0.38)
 	_finish()
 
 func _rush() -> void:
-	if _beat >= RUSH.size() or _elapsed < _cue + _beat * 0.17:
+	var starts: Array = PracticeArt.clip("mixed_rush").events.starts
+	if _beat >= RUSH.size() or _elapsed < float(starts[_beat]) + 0.11:
 		return
 	var step: Array = RUSH[_beat]
 	var enemy := _target(_hand(), Vector2.ZERO, 125.0, 125.0)
@@ -466,21 +467,18 @@ func _rush() -> void:
 			_projectile("arrow", _hand(), Vector2(player.facing, 0), 485, 13, true)
 		"spin":
 			_burst(_hand(), 58, 12, 20, -66)
-			_swipe("arc", 62)
 		"finish":
 			_strike(_line_box(135, 80), 40, 175, -125, true)
-			_swipe("cross", 100)
 		_:
 			var lift := -255.0 if type == "lift" else (150.0 if type == "slam" else -62.0)
 			_strike(_line_box(92 if type == "pull" else 72, 59), 10 + _beat / 6, -90.0 if type == "pull" else 22.0, lift, true)
-			_swipe("rise" if type == "lift" else ("thrust" if type == "thrust" else "arc"), 57)
 	_beat += 1
 
 func _summon() -> void:
+	var offsets: Array[float] = [-58.0, 34.0, 78.0, -26.0, 104.0]
 	for i in 5:
-		var at := player.position + Vector2((i - 2) * 27.0, 0)
-		_legion.append({"at": at, "home": at, "age": -i * 0.13, "beat": 0.75 + i * 0.13, "face": player.facing})
-		effects.flash("grave_ring", at, Vector2(21, 0), 0.65 + i * 0.13)
+		var at := _cast_at + Vector2(offsets[i] * player.facing, 0)
+		_legion.append({"at": at, "home": at, "index": i, "age": -0.25 - i * 0.14, "beat": 0.75 + i * 0.13, "face": player.facing})
 
 func _update_lingering(delta: float) -> void:
 	if player.health <= 0:
@@ -493,7 +491,10 @@ func _update_lingering(delta: float) -> void:
 		spirit.age += delta
 		if spirit.age < 0.0:
 			continue
-		if spirit.age >= 10.0:
+		if spirit.age >= spirit.get("detonate", 7.2 + spirit.index * 0.45):
+			spirit.dying = spirit.get("dying", 0.0) + delta
+			if spirit.dying < 0.62:
+				continue
 			_burst_spirit(spirit)
 			_legion.remove_at(i)
 			continue
@@ -508,7 +509,6 @@ func _update_lingering(delta: float) -> void:
 			spirit.beat += 0.76
 			if enemy != null and goal.distance_to(spirit.at + Vector2(0, -18)) <= 35.0:
 				_burst(spirit.at + Vector2(13 * spirit.face, -18), 22, 8, 43.0, 0.0)
-				effects.flash("arc", spirit.at + Vector2(0, -23), Vector2(27 * spirit.face, 0), 0.24)
 	_update_hole(delta)
 	_update_storm(delta)
 
@@ -517,9 +517,8 @@ func _update_hole(delta: float) -> void:
 		return
 	_hole.age += delta
 	var center: Vector2 = _hole.at
-	if _hole.age >= 2.15:
+	if _hole.age >= _hole.snap:
 		_burst(center, 81, 56, 190.0, -185.0)
-		effects.flash("burst", center, Vector2(95, 0), 0.55)
 		_hole.clear()
 		return
 	for enemy: Mutant in get_tree().get_nodes_in_group("mutants"):
@@ -537,24 +536,22 @@ func _update_storm(delta: float) -> void:
 		return
 	_storm.age += delta
 	if _storm.grand:
-		if _storm.age >= 1.08:
+		if _storm.age >= 1.54:
 			_storm.clear()
-		elif _storm.age >= 0.24 and _storm.age >= _storm.tick:
+		elif _storm.age >= _storm.tick:
 			_storm.tick = _storm.age + 0.19
 			var front := minf(_storm.reach, _storm.age * 610.0)
 			var at: Vector2 = _storm.at + Vector2(front * _storm.face, -28)
 			_burst(at, 78, 11, 36.0, -100.0)
-			effects.flash("petals", at, Vector2(79 * _storm.face, 0), 0.46)
 	elif _storm.age >= 0.36:
 		var center: Vector2 = _storm.at + Vector2(_storm.face * _storm.reach * 0.5, -25)
 		_burst(center, _storm.reach * 0.53, 24, 98.0, -48.0)
-		effects.flash("screen_cut", _storm.at + Vector2(0, -19), Vector2(_storm.face * _storm.reach, 0), 0.27)
 		_storm.clear()
 
 func _burst_spirit(spirit: Dictionary) -> void:
 	var at: Vector2 = spirit.at - Vector2(0, 13)
 	_burst(at, 42.0, 20, 103.0, -130.0)
-	effects.flash("grave_burst", at, Vector2(43, 0), 0.46)
+	effects.play("grave_burst", spirit.at, spirit.face)
 
 func _lightning() -> void:
 	var at := _hand()
@@ -565,11 +562,12 @@ func _lightning() -> void:
 			break
 		previous.append(next)
 		var end := next.body_rect().get_center()
-		effects.flash("lightning", at, end - at, 0.26)
+		var span := end - at
+		effects.play("magic_bolt", at, 1.0, span.angle(), span.length() / 90.0)
 		player.deal_damage(next, 26 - i * 4, 25.0 * player.facing, -75, true)
 		at = end
 	if previous.is_empty():
-		effects.flash("lightning", at, _aim * 68.0, 0.24)
+		effects.play("magic_bolt", at, 1.0, _aim.angle(), 68.0 / 90.0)
 
 func _set_still_arrow(direction: Vector2) -> void:
 	_shots.append(direction)
@@ -643,9 +641,6 @@ func _burst(at: Vector2, radius: float, damage: int, push: float, lift: float) -
 func _hand() -> Vector2:
 	return player.position + Vector2(10 * player.facing, -23)
 
-func _swipe(kind: String, reach: float) -> void:
-	effects.flash(kind, _hand(), Vector2(reach * player.facing, 0), 0.24 if kind != "screen_cut" else 0.44)
-
 func _level() -> int:
 	return 2 if _charge >= 1.0 else (1 if _charge >= 0.48 else 0)
 
@@ -663,7 +658,6 @@ func _start_motion_skill(id: String, anim: String, motion: Vector2, time: float)
 	_motion_until = time
 	_motion = motion
 	_play(anim, _duration)
-	_swipe("thrust", motion.length() * time)
 	_strike_path(_hand(), _hand() + motion * time, 11, 22, 75)
 
 func _play(anim: String, duration: float) -> void:
@@ -675,4 +669,3 @@ func _play(anim: String, duration: float) -> void:
 func _finish() -> void:
 	player.skill = ""
 	_id = ""
-	effects.charge_level = 0
