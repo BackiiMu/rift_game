@@ -184,7 +184,11 @@ func take_hit(amount: int, _knockback: float, _lift := 0.0, _heavy := false) -> 
 
 # ── 움직임 ─────────────────────────────
 func _physics_process(delta: float) -> void:
-	_clock += delta
+	_clock += delta # 맞는 간격은 시간 정지 중에도 흐른다.
+	if alive():
+		delta = combat_delta(delta)
+		if delta <= 0.0:
+			return
 	_since_start += delta
 	_body_flash = maxf(0.0, _body_flash - delta)
 	for i in _arms.size():

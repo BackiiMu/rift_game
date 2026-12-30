@@ -38,6 +38,10 @@ var _anim := randf() * 6.0
 var _flash := 0.0
 var _hurt_since := 99.0
 var _sprite: AnimatedSprite2D
+var _slow_time := 0.0
+var _slow_scale := 1.0
+var _pull_time := 0.0
+var _pull_velocity := Vector2.ZERO
 
 func setup(type: String, is_elite: bool, elite_affix: String) -> void:
 	kind = type
@@ -95,6 +99,25 @@ func body_rect() -> Rect2:
 func alive() -> bool:
 	return health > 0 and state != State.SPAWN
 
+func hit_receiver() -> Mutant:
+	return self
+
+func slow_for(time: float, speed_scale: float) -> void:
+	if _slow_time <= 0.0 or speed_scale <= _slow_scale:
+		_slow_time = time
+		_slow_scale = speed_scale
+
+func combat_delta(delta: float) -> float:
+	if _slow_time <= 0.0:
+		return delta
+	_slow_time -= delta
+	return delta * _slow_scale
+
+func pull_to(offset: Vector2, speed_to_target: float) -> void:
+	if kind != "boss":
+		_pull_time = 0.055
+		_pull_velocity = offset.normalized() * speed_to_target
+
 func _play(anim: String) -> void:
 	if _sprite != null and _sprite.sprite_frames.has_animation(anim) and _sprite.animation != anim:
 		_sprite.play(anim)
@@ -105,6 +128,20 @@ func _enter(next: State, duration: float, anim := "walk") -> void:
 	_play(anim)
 
 func _physics_process(delta: float) -> void:
+	var real_delta := delta
+	delta = combat_delta(delta)
+	if state == State.DEAD:
+		delta = real_delta
+	elif delta <= 0.0:
+		return
+	if _pull_time > 0.0 and alive():
+		_pull_time -= real_delta
+		velocity = _pull_velocity
+		if kind == "bat":
+			position += velocity * delta
+		else:
+			move_and_slide()
+		return
 	_time = maxf(0.0, _time - delta)
 	_anim += delta
 	_flash = maxf(0.0, _flash - delta)
@@ -147,7 +184,11 @@ func _physics_process(delta: float) -> void:
 	if flying:
 		position += velocity * delta
 	else:
+		var speed_scale := delta / real_delta
+		velocity *= speed_scale
 		move_and_slide()
+		if speed_scale > 0.0:
+			velocity /= speed_scale
 	if _sprite != null:
 		_sprite.visible = state != State.SPAWN
 		# 기계는 그림이 왼쪽을 본다.

@@ -4,10 +4,13 @@ extends CanvasLayer
 
 const TABS := [["passive", "패시브", 40.0, 40.0], ["basic", "기본 공격", 98.0, 58.0], ["skill", "스킬 공격", 176.0, 58.0]]
 const CELLS := 12
+const PREV_PAGE := Rect2(40, 275, 48, 23)
+const NEXT_PAGE := Rect2(203, 275, 48, 23)
 
 var player: Player
 var tab := 2
 var cursor := 0
+var page := 0
 var registering := false
 var _drag := {}
 var _mouse := Vector2.ZERO
@@ -35,8 +38,14 @@ func items() -> Array:
 		return [] # 패시브는 다음에 추가
 	return Story.owned().filter(func(id: String) -> bool: return Skills.is_basic(id) == (tab_id() == "basic"))
 
+func page_count() -> int:
+	return maxi(1, ceili(items().size() / float(CELLS)))
+
+func page_items() -> Array:
+	return items().slice(page * CELLS, (page + 1) * CELLS)
+
 func picked() -> String:
-	var list := items()
+	var list := page_items()
 	return list[cursor] if cursor < list.size() else ""
 
 func toggle() -> void:
@@ -46,6 +55,7 @@ func toggle() -> void:
 				or not get_tree().get_nodes_in_group("mutants").is_empty():
 			return
 	visible = not visible
+	page = mini(page, page_count() - 1)
 	get_tree().paused = visible
 	registering = false
 	_drag = {}
@@ -57,8 +67,16 @@ func select(i: int) -> void:
 
 func set_tab(i: int) -> void:
 	tab = posmod(i, TABS.size())
+	page = 0
 	cursor = 0
 	registering = false
+
+func _change_page(delta: int, next_cursor := 0) -> void:
+	var next := clampi(page + delta, 0, page_count() - 1)
+	if next != page:
+		page = next
+		cursor = clampi(next_cursor, 0, page_items().size() - 1)
+		registering = false
 
 func _assign(slot: int, id: String) -> void:
 	Story.assign(slot, id)
@@ -87,7 +105,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		_mouse = event.position / SkillUi.SCALE
 		if event is InputEventMouseButton:
-			_click(event)
+			if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_change_page(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+			else:
+				_click(event)
 		return
 	if not event.is_pressed() or event.is_echo():
 		return
@@ -103,6 +124,8 @@ func _input(event: InputEvent) -> void:
 	var code: int = event.physical_keycode if event is InputEventKey else 0
 	if code == KEY_TAB:
 		set_tab(tab + (-1 if event.shift_pressed else 1))
+	elif code == KEY_PAGEUP or code == KEY_PAGEDOWN:
+		_change_page(-1 if code == KEY_PAGEUP else 1)
 	elif code == KEY_ENTER or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A):
 		_confirm()
 	elif event.is_action("ui_left"):
@@ -110,9 +133,15 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action("ui_right"):
 		select(clampi(cursor + 1, 0, CELLS - 1))
 	elif event.is_action("ui_up"):
-		select(clampi(cursor - 4, 0, CELLS - 1))
+		if cursor < 4 and page > 0:
+			_change_page(-1, cursor + 8)
+		else:
+			select(clampi(cursor - 4, 0, CELLS - 1))
 	elif event.is_action("ui_down"):
-		select(clampi(cursor + 4, 0, CELLS - 1))
+		if cursor >= 8 and page < page_count() - 1:
+			_change_page(1, cursor - 8)
+		else:
+			select(clampi(cursor + 4, 0, CELLS - 1))
 	elif picked() != "" and Skills.KEYCODES.has(code):
 		_assign(Skills.KEYCODES.find(code), picked()) # 종류가 안 맞는 칸이면 아무 일 없다
 	elif (code == KEY_DELETE or code == KEY_BACKSPACE) and tab_id() == "skill":
@@ -131,6 +160,11 @@ func _at(point: Vector2) -> Dictionary:
 	for i in CELLS:
 		if _grid(i).has_point(point):
 			return {"kind": "item", "i": i}
+	if page_count() > 1:
+		if PREV_PAGE.has_point(point):
+			return {"kind": "page", "i": -1}
+		if NEXT_PAGE.has_point(point):
+			return {"kind": "page", "i": 1}
 	for i in Skills.KEY_LABELS.size():
 		if tab_id() != "passive" and SkillUi.slot_area(i).has_point(point):
 			return {"kind": "slot", "i": i}
@@ -155,6 +189,8 @@ func _click(event: InputEventMouseButton) -> void:
 	match kind:
 		"tab":
 			set_tab(hit.i)
+		"page":
+			_change_page(hit.i)
 		"item":
 			select(hit.i)
 			var id := picked()
@@ -189,7 +225,7 @@ func _draw_art(on: Node2D) -> void:
 	SkillUi.rect(on, on_tab[2], 71, on_tab[3] - (6 if tab else 8), 2, SkillUi.BLOOD)
 	SkillUi.rect(on, on_tab[2] + 6, 73, 2, 4, SkillUi.DRIP)
 	on.draw_texture(SkillUi.tex("thorn"), Vector2(32, 75))
-	var list := items()
+	var list := page_items()
 	for i in CELLS:
 		var id: String = list[i] if i < list.size() else ""
 		var area := _grid(i)
@@ -209,11 +245,16 @@ func _draw_words(on: Node2D) -> void:
 	SkillUi.say(on, "기술", Vector2(40, 32), 21, SkillUi.BONE, 0.0)
 	for i in TABS.size():
 		SkillUi.say(on, TABS[i][1], Vector2(TABS[i][2], 62), 10, SkillUi.BONE if i == tab else SkillUi.FAINT, 0.0)
-	var list := items()
+	var list := page_items()
 	for i in list.size():
 		var at := Story.slots.find(list[i])
 		if at >= 0:
 			SkillUi.say(on, Skills.KEY_LABELS[at], _grid(i).position + Vector2(41, 3), 7, SkillUi.BONE)
+	var pages := page_count()
+	if pages > 1:
+		SkillUi.say(on, "‹  이전", PREV_PAGE.get_center(), 9, SkillUi.BONE if page > 0 else SkillUi.FAINT)
+		SkillUi.say(on, "%d / %d" % [page + 1, pages], Vector2(146, 287), 8, SkillUi.ASH)
+		SkillUi.say(on, "다음  ›", NEXT_PAGE.get_center(), 9, SkillUi.BONE if page + 1 < pages else SkillUi.FAINT)
 	var cx := 529.0
 	var id := picked()
 	if id == "":
@@ -221,10 +262,10 @@ func _draw_words(on: Node2D) -> void:
 		if tab_id() == "passive":
 			SkillUi.say(on, "세 개까지 지닐 수 있다", Vector2(cx, 150), 8, Color("#94808a"))
 		return
-	var data: Dictionary = Skills.DATA[id]
+	var data := Skills.catalog(id)
 	var basic := tab_id() == "basic"
 	SkillUi.say(on, data.name, Vector2(cx, 123), 13, Color("#f0e6da"))
-	SkillUi.say(on, "기본 공격" if basic else "스킬 공격  ·  %d초" % int(data.cooldown), Vector2(cx, 140), 8, Color("#c89098"))
+	SkillUi.say(on, "기본 공격" if basic else "스킬 공격  ·  %s초" % str(data.cooldown), Vector2(cx, 140), 8, Color("#c89098"))
 	var rows: Array[String] = [""]
 	for word: String in data.desc.split(" "):
 		var longer := (rows[-1] + " " + word).strip_edges()

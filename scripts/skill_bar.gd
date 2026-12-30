@@ -28,8 +28,8 @@ func _draw_art(on: Node2D) -> void:
 		var area := SkillUi.slot_area(i)
 		SkillUi.socket(on, area, id, 22, _time, false, registering == ("basic" if basic else "skill"))
 		# 쿨타임은 위에서부터 걷히는 어둠으로
-		if id != "" and not basic and player.cooldown_of(id) > 0.0:
-			var left: float = player.cooldown_of(id) / Skills.DATA[id].cooldown
+		if id != "" and not basic and player.cooldown_of(id) > 0.0 and not player.arts.recast_ready(id):
+			var left: float = player.cooldown_of(id) / Skills.catalog(id).cooldown
 			SkillUi.rect(on, area.position.x + 2, area.position.y + 2, area.size.x - 4, ceilf((area.size.y - 4) * left), Color(0, 0, 0, 0.7))
 
 func _draw_words(on: Node2D) -> void:

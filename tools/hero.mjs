@@ -12,7 +12,7 @@ const C = {
 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, angle = 0, swing, arc, streak, flip } = {}) {
+export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, offWeapon, angle = 0, swing, arc, streak, flip } = {}) {
   const raw = skeleton(pose).joints;
   const hipY = raw.pelvis[1];
   const J = {};
@@ -155,13 +155,14 @@ export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, angle 
   }
   if (arc) drawArc(px, J.handN, arc);
   if (streak) drawStreak(px, J.handN, angle, streak);
+  if (offWeapon) drawWeapon(px, offWeapon, J.handF, -angle, undefined);
   if (weapon) drawWeapon(px, weapon, J.handN, angle, swing, flip);
   return px;
 }
 
 // 기억에서 빌려 온 무기. 몸과 섞이지 않게 푸른 빛으로 그린다.
 const GHOST = { core: "#f2fbff", body: "#9fd4ff", edge: "#4d7fd0" };
-const REACH = { sword: 21, short: 15, axe: 26, hammer: 28, spear: 32, glaive: 25, great: 40, bow: 0 };
+const REACH = { sword: 21, short: 15, axe: 26, hammer: 28, spear: 32, glaive: 25, chain: 36, great: 40, bow: 0 };
 
 function plot(px, x, y, color, alpha) {
   const X = Math.round(x * K) + FOOT_X, Y = Math.round(y * K) + FOOT_Y;
@@ -240,6 +241,14 @@ function drawWeapon(px, type, hand, angle, swing, flip = 1) {
   }
   if (type === "spear") { line(-13, 24, GHOST.body); blade(24, 33, 2.2); }
   if (type === "glaive") { line(-14, 14, GHOST.body); blade(14, 26, 2.4); blade(-14, -26, 2.4); }
+  if (type === "chain") {
+    line(-4, 8, GHOST.edge);
+    for (let i = 8; i <= 39; i += 0.5)
+      put(...pt(i, Math.sin((i - 8) * Math.PI / 31) * 5), i % 3 < 1 ? GHOST.core : GHOST.edge);
+    blade(37, 43, 2.7);
+    for (let i = 0; i <= 14; i += 0.4)
+      put(...pt(6 + i * 0.48, -Math.sin(i * Math.PI / 20) * i * 0.8), i > 4 ? GHOST.core : GHOST.body);
+  }
   if (type === "bow") {
     for (let k = -12; k <= 12; k += 0.5) put(...pt(3 - (k * k) / 26, k), GHOST.body);
     const pull = swing === undefined ? 0 : swing; // 활은 swing 값을 시위를 당긴 거리로 쓴다
@@ -625,10 +634,74 @@ for (const [name, steps] of Object.entries(COMBOS)) {
   steps.forEach((frames, i) => { NEW_WEAPONS[`${name}_air${i + 1}`] = airborne(frames.slice(1)); });
   NEW_WEAPONS[`${name}_up`] = UPS[name];
 }
-for (const name of ["sword", "short", "axe", "hammer", "spear"])
+for (const name of ["sword", "short", "axe", "hammer", "spear", "great", "glaive", "chain"])
   NEW_WEAPONS[`plunge_${name}`] = plunge.map(([p, o]) => [p, { ...o, weapon: name }]);
 
+// 무기 연습장의 자세를 Rift 주인공과 같은 리그, 같은 무기 팔레트로 그린다.
+const practiceSweep = (weapon, from, to, reach, weight, pose = {}) => skill(weapon, 8, [
+  [P(2, -25, -5, 6, pose), from],
+  [P(17, -28, 7, 7, pose), from + (to - from) * 0.43],
+  [P(21, -20, 12, 9, { ...pose, ...feet(16, -13) }), to],
+  [P(8, -24, 3, 5, pose), to],
+], { trail: weapon ? [2, 3, 4, 5, 6] : [], wind: weight }).map(([p, o], i) =>
+  [p, { ...o, ...(i >= 3 && i <= 5 ? cutArc(from, o.angle, reach, weight * 12, { sq: 0.63 }) : {}) }]);
+const great3 = practiceSweep("great", 2.8, 6.37, 42, 0.95);
+const twin1 = practiceSweep("glaive", -0.82, 0.07, 35, 0.64);
+const twin2 = practiceSweep("glaive", 0.18, -2.8, 36, 0.7);
+const twin3 = practiceSweep("glaive", -2.2, 0.8, 37, 0.7);
+const twin4 = practiceSweep("glaive", 0.0, 5.3, 38, 0.81);
+const twin5 = practiceSweep("glaive", -1.4, 3.4, 45, 1);
+const twin_up = riser("glaive", 36, 18, 2);
+const twin_split = practiceSweep("short", -2.4, 0.75, 30, 0.72, { bx: 10, by: -33 })
+  .map(([p, o]) => [p, { ...o, offWeapon: "short" }]);
+const chain1 = practiceSweep("chain", -1.8, 0.62, 37, 0.64);
+const chain2 = practiceSweep("chain", -0.6, 0.08, 41, 0.7);
+const chain3 = practiceSweep("chain", 0.2, 5.1, 41, 0.82);
+const chain4 = practiceSweep("chain", -0.65, 0.4, 47, 0.94, { crouch: 10 });
+const chain_up = riser("chain", 36, 15);
+const fist3 = practiceSweep(undefined, -1.2, 0.52, 24, 0.6, { bx: -10, by: -20 });
+const fist4 = skill(undefined, 8, [
+  [P(4, -22, 0, 4), 0], [P(7, -29, -4, 0, feet(12, -4, { ffy: -15 })), 0],
+  [P(0, -26, -6, 4, feet(23, -2, { ffy: -19 })), 0], [P(5, -24, 4, 5), 0],
+], { wind: 0.82 });
+const fist_up = skill(undefined, 8, [
+  [P(4, -13, 5, 12), 0], [P(9, -23, 4, 7), 0],
+  [P(13, -44, -3, 0, feet(9, -5, { ffy: -8 })), 0], [P(7, -34, 2, 2), 0],
+], { wind: 0.9 });
+const bow_quick = [...bow2.slice(1, 4), ...bow2.slice(1)];
+const bow_kick = make("bow", [
+  [BR, 0.5, pull(0)], [P(7, -29, -5, 4, feet(4, -7, { ffy: -10 })), 0.2, pull(0)],
+  [P(1, -27, -6, 2, feet(21, -7, { ffy: -24 })), -0.3, pull(0)],
+  [P(2, -29, -5, 1, feet(22, -6, { ffy: -28 })), -0.32, { ...pull(0), ...cutArc(0.7, -1.4, 27, 8, { dy: 8 }) }],
+  [P(5, -28, -4, 2, feet(16, -6, { ffy: -22 })), -0.2, pull(0)],
+  [BR, 0.15, pull(0)], [BR, 0.15, pull(0)],
+]);
+const bow_slide_pose = make("bow", [
+  [BR, 0, pull(2)], [aim(-4, -4, 13, 17, -20, -20), 0, pull(8)],
+  [aim(-9, -8, 16, 18, -17, -17), 0, pull(0, stab(19, 3))], [BR, 0, pull(0)],
+]);
+const iaido_draw = skill("sword", 8, [
+  [P(-5, -16, -4, 9, { bx: 0, by: -17 }), 2.8],
+  [P(19, -26, 13, 9, feet(19, -14)), -0.2],
+  [P(19, -24, 11, 7), 0.1],
+], { trail: [2, 3, 4], wind: 1.0 });
+const bloom_draw = [
+  ...Array(5).fill([P(-5, -16, -4, 9, { bx: 0, by: -17 }), { weapon: "sword", angle: 2.8 }]),
+  ...iaido_draw,
+];
+const grave_rite = skill("short", 10, [
+  [P(9, -28, 0, 5), -0.7], [P(12, -41, -5, 2), -1.4],
+  [P(17, -6, 13, 16), 1.55], [P(12, -10, 11, 14), 1.55],
+], { wind: 0.6 });
+const dark_rite = skill(undefined, 10, [
+  [P(5, -19, 6, 11), 0], [P(0, -14, 3, 14), 0],
+  [P(19, -30, 7, 6, { bx: -10, by: -24 }), 0], [P(8, -24, 3, 6), 0],
+], { wind: 0.7 });
+
 export const HERO = {
+  great3, twin1, twin2, twin3, twin4, twin5, twin_up, twin_split,
+  chain1, chain2, chain3, chain4, chain_up, fist3, fist4, fist_up, bow_quick, bow_kick, bow_slide_pose,
+  iaido_draw, bloom_draw, grave_rite, dark_rite,
   great1, great2, ...NEW_WEAPONS,
   plunge, plunge_land, punch2, punch3, sword2, sword3, spear2, spear3, launch, air1, air2, air3,
   sword, spear, great, glaive, bow, rise,

@@ -59,6 +59,8 @@ static func owned() -> Array[String]:
 	for title in memories:
 		result.append(SKILL_OF[title])
 	result.append("punch")
+	if test_all_skills:
+		result.append_array(PracticeMoves.DATA.keys())
 	return result
 
 ## i번 칸에 놓는다. 기본 공격은 X에만, 스킬은 나머지 칸에만 놓인다.
@@ -85,7 +87,10 @@ static func reset_slots() -> void:
 	slots.fill("")
 	slots[Skills.BASIC_SLOT] = "great"
 	for id in owned():
-		if not Skills.is_basic(id):
+		if not Skills.is_basic(id) and not PracticeMoves.DATA.has(id):
+			auto_assign(id)
+	if test_all_skills:
+		for id: String in ["grave", "hole", "bloom", "mixed_rush", "great_heavy", "bow_rain", "sword_iaido", "fire"]:
 			auto_assign(id)
 
 static func grant_all() -> void:

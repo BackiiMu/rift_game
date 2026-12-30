@@ -37,7 +37,15 @@ const DATA := {
 }
 
 ## 무기 공격을 이어 누르면 나가는 순서. 첫 타는 DATA 또는 STEPS에 있다. 어느 키에 놓아도 같다.
-const CHAINS := {"great": ["great1", "great2", "great"], "short": ["short", "short2", "short3"], "axe": ["axe", "axe2", "axe3"], "hammer": ["hammer", "hammer2", "hammer3"], "spear": ["spear", "spear2", "spear3"], "bow": ["bow", "bow2", "bow3"], "punch": ["punch", "punch2", "punch3"], "sword": ["sword", "sword2", "sword3"]}
+const CHAINS := {
+	"great": ["great1", "great2", "great3", "great"], "short": ["short", "short2", "short3"],
+	"axe": ["axe", "axe2", "axe3"], "hammer": ["hammer", "hammer2", "hammer3"],
+	"spear": ["spear", "spear2", "spear3"], "bow": ["bow", "bow2", "bow_quick", "bow3"],
+	"punch": ["punch", "punch2", "fist3", "fist4", "punch3"], "sword": ["sword", "sword2", "sword3"],
+	"twin": ["twin1", "twin2", "twin3", "twin4", "twin5"],
+	"chain": ["chain1", "chain2", "chain3", "chain4"],
+	"mixed": ["spear", "bow", "chain1", "punch", "sword", "twin1", "great1"],
+}
 const AIR_CHAIN := ["air1", "air2", "air3"] # 주먹·기본검의 공중 연타
 const LAUNCHER := "launch" # ↑+공격
 const AIR_CHAINS := {"great": ["great_air1", "great_air2", "great_air3"], "short": ["short_air1", "short_air2", "short_air3"], "axe": ["axe_air1", "axe_air2", "axe_air3"], "hammer": ["hammer_air1", "hammer_air2", "hammer_air3"], "spear": ["spear_air1", "spear_air2", "spear_air3"], "bow": ["bow_air1", "bow_air2", "bow_air3"]}
@@ -105,11 +113,27 @@ const STEPS := {
 	"bow_air1": {"anim": "bow_air1", "fps": 24.0, "shoot": 4, "arrow_damage": 14, "heavy": true, "hits": []},
 	"bow_air2": {"anim": "bow_air2", "fps": 24.0, "shoot": 2, "arrow_damage": 14, "heavy": true, "hits": []},
 	"bow_air3": {"anim": "bow_air3", "fps": 24.0, "shoot": 8, "arrows": 3, "aim": 28, "arrow_damage": 16, "heavy": true, "hits": []},
-	"bow_up": {"anim": "bow_up", "fps": 24.0, "shoot": 4, "aim": -55, "arrow_damage": 16, "arrow_lift": -320, "heavy": true, "hits": []},
+	"bow_up": {"anim": "bow_kick", "fps": 27.0, "step": 95, "step_frame": 2, "heavy": true, "hits": [{"frames": [2, 5], "damage": 15, "knockback": 18.0, "lift": -305.0, "box": Rect2(0, -66, 47, 63)}]},
 }
 
 static func is_basic(id: String) -> bool:
-	return DATA[id].get("basic", false)
+	return catalog(id).get("basic", false)
+
+static func catalog(id: String) -> Dictionary:
+	return DATA[id] if DATA.has(id) else PracticeMoves.DATA.get(id, {})
 
 static func info(id: String) -> Dictionary:
-	return STEPS[id] if STEPS.has(id) else DATA[id]
+	if STEPS.has(id):
+		return STEPS[id]
+	if PracticeMoves.STEPS.has(id):
+		return PracticeMoves.STEPS[id]
+	return catalog(id)
+
+static func ground_chain(id: String) -> Array:
+	return CHAINS.get(id, [])
+
+static func air_chain(id: String) -> Array:
+	return PracticeMoves.AIR_CHAINS.get(id, AIR_CHAINS.get(id, AIR_CHAIN))
+
+static func launcher(id: String) -> String:
+	return PracticeMoves.UP.get(id, LAUNCHERS.get(id, LAUNCHER))

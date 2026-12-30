@@ -115,7 +115,7 @@ func _run() -> void:
 		await wait(70)
 		check(target.health < 500, "%s 피해 %d" % [id, 500 - target.health])
 
-	# X를 누르고 있으면 3타가 이어지고, ↑+X는 띄우고, C는 대시다.
+	# X 연타는 콤보, ↑+X는 띄우기, Shift는 대시다.
 	var hero: Node = current_scene.player
 	story.slots[10] = "sword"
 	var seen := []
@@ -126,8 +126,11 @@ func _run() -> void:
 	hero.skill = ""
 	hero._cooldowns.clear()
 	await wait(30)
-	Input.action_press("attack")
 	for i in 90:
+		if i % 9 == 0:
+			Input.action_press("attack")
+		elif i % 9 == 3:
+			Input.action_release("attack")
 		await physics_frame
 		if hero.skill != "" and not seen.has(hero.skill):
 			seen.append(hero.skill)
@@ -161,7 +164,7 @@ func _run() -> void:
 	await wait(14)
 	check(hero.position.x - from > 40.0, "대시 거리 %d" % int(hero.position.x - from))
 
-	# 대검 3타
+	# 대검 4타
 	await wait(60)
 	hero.position = Vector2(80, floor_y)
 	hero.velocity = Vector2.ZERO
@@ -172,14 +175,17 @@ func _run() -> void:
 	seen = []
 	await wait(20)
 	hero.facing = 1
-	Input.action_press("attack")
 	for i in 140:
+		if i % 9 == 0:
+			Input.action_press("attack")
+		elif i % 9 == 3:
+			Input.action_release("attack")
 		await physics_frame
 		if hero.skill != "" and not seen.has(hero.skill):
 			seen.append(hero.skill)
 		target.position = Vector2(hero.position.x + 28.0, minf(target.position.y, floor_y))
 	Input.action_release("attack")
-	check(seen.slice(0, 3) == ["great1", "great2", "great"], "대검 3타 %s 피해 %d" % [seen, 500 - target.health])
+	check(seen.slice(0, 4) == Skills.ground_chain("great"), "대검 4타 %s 피해 %d" % [seen, 500 - target.health])
 
 	# 무기마다 3타·띄우기·공중 연타. 무기는 X에만 놓는다.
 	var skills: GDScript = load("res://scripts/skills.gd")
@@ -196,14 +202,18 @@ func _run() -> void:
 			target.health = 500
 			seen = []
 			await wait(10)
-			Input.action_press(key)
 			for i in 200:
+				if i % 9 == 0:
+					Input.action_press(key)
+				elif i % 9 == 3:
+					Input.action_release(key)
 				await physics_frame
 				if hero.skill != "" and not seen.has(hero.skill):
 					seen.append(hero.skill)
 				target.position = Vector2(hero.position.x + 26.0, minf(target.position.y, floor_y))
 			Input.action_release(key)
-			check(seen.slice(0, 3) == skills.CHAINS[weapon] and target.health < 500, "%s(%s) 3타 %s 피해 %d" % [weapon, key, seen.slice(0, 3), 500 - target.health])
+			var chain: Array = skills.ground_chain(weapon)
+			check(seen.slice(0, chain.size()) == chain and target.health < 500, "%s(%s) 콤보 %s 피해 %d" % [weapon, key, seen.slice(0, chain.size()), 500 - target.health])
 		# 공중
 		await wait(70)
 		hero.position = Vector2(80, floor_y - 40)

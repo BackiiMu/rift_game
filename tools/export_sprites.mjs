@@ -87,8 +87,13 @@ const body = (pose) => ({ ...STAND, ...pose, thick: 0.72, weapon: undefined });
 const mutant = { fill: rgb("#b4525c"), back: rgb("#7a2f45"), edge: rgb("#2a0d18") };
 
 // 주인공은 hero.mjs가 관절 좌표만 받아 직접 그린다.
-for (const [anim, frames] of Object.entries(HERO))
-  writeSheet(`player_${anim}.png`, frames.map(([pose, motion]) => drawHero(skeleton, { ...STAND, ...pose }, motion)), CELL_W, CELL_H);
+const selected = process.argv.slice(2);
+for (const name of selected) if (!Object.hasOwn(HERO, name)) throw new Error(`Unknown animation: ${name}`);
+for (const [anim, frames] of Object.entries(HERO)) {
+  if (!selected.length || selected.includes(anim))
+    writeSheet(`player_${anim}.png`, frames.map(([pose, motion]) => drawHero(skeleton, { ...STAND, ...pose }, motion)), CELL_W, CELL_H);
+}
+if (selected.length) process.exit(0);
 
 // 변이 인간: 구부정하게 걷고, 팔을 뒤로 크게 당긴 뒤 휘두른다.
 const hunch = { crouch: 5, lean: 8, fx: 9, fy: -10, bx: 6, by: -9 };

@@ -17,6 +17,12 @@ func _draw() -> void:
 func alive() -> bool:
 	return boss.alive()
 
+func hit_receiver() -> Mutant:
+	return boss
+
+func slow_for(time: float, speed_scale: float) -> void:
+	boss.slow_for(time, speed_scale)
+
 func body_rect() -> Rect2:
 	return Rect2(boss.position + position + rect.position, rect.size)
 

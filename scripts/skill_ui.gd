@@ -9,6 +9,7 @@ const BLOOD := Color("#a8303c")
 const DRIP := Color("#6e1622")
 const DARK := Color("#07050a")
 const BAR_X := 150.0
+const WEAPON_ICONS := ["axe", "bow", "glaive", "great", "hammer", "punch", "rise", "short", "spear", "sword"]
 
 static var _art := {}
 
@@ -21,7 +22,64 @@ static func rect(on: CanvasItem, x: float, y: float, w: float, h: float, color: 
 	on.draw_rect(Rect2(x, y, w, h), color)
 
 static func icon(on: CanvasItem, id: String, center: Vector2, size: int) -> void:
-	on.draw_texture(tex("ic_%s%d" % [id, size]), (center - Vector2(size, size) / 2.0).round())
+	var art: String = id
+	if PracticeMoves.DATA.has(id):
+		var data: Dictionary = PracticeMoves.DATA[id]
+		art = data.get("icon", data.get("weapon", ""))
+	if art in WEAPON_ICONS:
+		on.draw_texture(tex("ic_%s%d" % [art, size]), (center - Vector2(size, size) / 2.0).round())
+		if id != art and not Skills.is_basic(id):
+			var mark := center + Vector2(size * 0.28, size * 0.28)
+			var style: String = PracticeMoves.DATA[id].get("hold", "")
+			var tint := Color("#a7ddff")
+			match style:
+				"charge":
+					on.draw_line(mark - Vector2(4, 0), mark + Vector2(3, 0), tint, 2.0)
+					on.draw_line(mark - Vector2(2, 3), mark + Vector2(3, 0), tint, 1.0)
+				"repeat":
+					on.draw_arc(mark, 3.4, -1.0, 4.8, 9, tint, 1.2)
+				_:
+					on.draw_colored_polygon(PackedVector2Array([mark + Vector2(0, -4), mark + Vector2(3, 0), mark + Vector2(0, 4), mark - Vector2(3, 0)]), tint)
+	else:
+		_practice_icon(on, art, center, size * 0.31)
+
+static func _practice_icon(on: CanvasItem, art: String, at: Vector2, r: float) -> void:
+	var blue := Color("#9fd4ff")
+	var edge := Color("#4d7fd0")
+	match art:
+		"chain":
+			for i in 4:
+				var center := at + Vector2(0.51 * i - 0.76, 0.85 - i * 0.36) * r
+				on.draw_arc(center, r * 0.29, 0.0, TAU, 9, edge if i % 2 == 0 else blue, 1.5)
+			on.draw_arc(at + Vector2(0.37, -0.60) * r, r * 0.63, -2.9, 0.72, 14, blue, 2.3)
+		"mixed":
+			for i in 3:
+				var d := Vector2.from_angle(-1.62 + (i - 1) * 0.63)
+				on.draw_line(at - d * r * 0.62, at + d * r * 1.14, edge, 3)
+				on.draw_line(at - d * r * 0.21, at + d * r, blue, 1)
+			on.draw_circle(at, r * 0.25, Color("#d7f1ff"))
+		"hole":
+			on.draw_circle(at, r, Color("#191024"))
+			for i in 3:
+				on.draw_arc(at, r * (0.48 + i * 0.24), i * 2.4, i * 2.4 + 4.5, 16, Color("#b178dc"), 1.5)
+		"bloom":
+			for i in 5:
+				on.draw_circle(at + Vector2.from_angle(i * TAU / 5.0) * r * 0.53, r * 0.38, Color("#e99bc8"))
+			on.draw_line(at - Vector2(r, -r * 0.53), at + Vector2(r, -r * 0.53), blue, 1.5)
+		"grave":
+			on.draw_circle(at - Vector2(0, r * 0.22), r * 0.70, Color("#bf7291"))
+			on.draw_rect(Rect2(at - Vector2(r * 0.43, 0), Vector2(r * 0.86, r * 0.83)), Color("#bf7291"))
+			for side: float in [-1, 1]:
+				on.draw_circle(at + Vector2(side * r * 0.29, -r * 0.18), r * 0.15, DARK)
+		"lightning":
+			on.draw_polyline(PackedVector2Array([at + Vector2(r * 0.35, -r), at + Vector2(-r * 0.54, 0), at + Vector2(r * 0.35, 0), at + Vector2(-r * 0.42, r)]), blue, 2.5)
+		"ice":
+			on.draw_colored_polygon(PackedVector2Array([at - Vector2(0, r), at + Vector2(r * 0.52, 0), at + Vector2(0, r), at - Vector2(r * 0.52, 0)]), blue)
+			on.draw_line(at - Vector2(0, r), at + Vector2(0, r), edge, 1)
+		"fire", "blood":
+			var tint := Color("#ec8b45") if art == "fire" else Color("#cb4e66")
+			on.draw_colored_polygon(PackedVector2Array([at - Vector2(0, r), at + Vector2(r * 0.62, r * 0.14), at + Vector2(0, r), at + Vector2(-r * 0.62, r * 0.14)]), tint)
+			on.draw_circle(at + Vector2(0, r * 0.36), r * 0.29, Color("#ffd6ad"))
 
 static func slot_area(i: int) -> Rect2:
 	return Rect2(461, 314, 32, 32) if i == Skills.BASIC_SLOT else Rect2(BAR_X + i * 30, 318, 26, 26)

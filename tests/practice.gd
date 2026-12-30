@@ -1,0 +1,199 @@
+extends SceneTree
+## godot --headless --fixed-fps 60 --path . -s tests/practice.gd
+
+const FLOOR := 224.0
+const ORIGIN := Vector2(140, FLOOR)
+const HP := 3000
+
+var failed := 0
+var arena := Node2D.new()
+var player: Player
+var foe: Mutant
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	print(("OK    " if ok else "FAIL  ") + label)
+	if not ok:
+		failed += 1
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await physics_frame
+
+func _key(action: String) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _wait(2)
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	await _wait(2)
+
+func _physical_key(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _wait(2)
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	await _wait(2)
+
+func _floor_box(at: Vector2, size: Vector2) -> void:
+	var terrain := StaticBody2D.new()
+	terrain.position = at
+	terrain.collision_layer = 1
+	var collider := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = size
+	collider.shape = shape
+	terrain.add_child(collider)
+	arena.add_child(terrain)
+
+func _spawn_hero() -> void:
+	player = load("res://scenes/player.tscn").instantiate()
+	player.position = ORIGIN
+	arena.add_child(player)
+
+func _place(offset := 23.0) -> void:
+	player.position = ORIGIN
+	player.velocity = Vector2.ZERO
+	player.facing = 1
+	player.skill = ""
+	player._queued = ""
+	player.arts.cancel()
+	player._cooldowns.clear()
+	foe.position = ORIGIN + Vector2(offset, 0)
+	foe.velocity = Vector2.ZERO
+	foe.health = HP
+	foe.state = Mutant.State.CHASE
+	await _wait(5)
+
+func _combo(id: String) -> void:
+	await _place()
+	Story.assign(Skills.BASIC_SLOT, id)
+	var chain := Skills.ground_chain(id)
+	var seen: Array[String] = []
+	for frame in 174:
+		if frame % 8 == 0:
+			Input.action_press("attack")
+		elif frame % 8 == 3:
+			Input.action_release("attack")
+		await physics_frame
+		if player.skill != "" and (seen.is_empty() or seen[-1] != player.skill):
+			seen.append(player.skill)
+	Input.action_release("attack")
+	_check(seen.slice(0, chain.size()) == chain, "%s 콤보 %s" % [id, seen.slice(0, chain.size())])
+
+func _run() -> void:
+	InputSetup.register()
+	Story.grant_all()
+	root.add_child(arena)
+	_floor_box(Vector2(350, FLOOR + 16), Vector2(700, 32))
+	_floor_box(Vector2(540, FLOOR - 65), Vector2(10, 130))
+	_spawn_hero()
+	await _wait(5)
+
+	await _key("skill_window")
+	var window := player.get_node("SkillWindow")
+	_check(window.visible and window.page_count() >= 4, "K 기술창 페이지")
+	await _physical_key(KEY_PAGEDOWN)
+	_check(window.page == 1 and window.picked() != "", "다음 페이지 기술 선택")
+	var chosen: String = window.picked()
+	await _physical_key(KEY_R)
+	_check(Story.slots[3] == chosen, "다음 페이지 기술을 R에 장착")
+	await _key("skill_window")
+
+	foe = Mutant.new()
+	foe.setup("skel", false, "")
+	foe.max_health = HP
+	foe.health = HP
+	foe.position = ORIGIN + Vector2(23, 0)
+	arena.add_child(foe)
+	await _wait(53)
+
+	for id: String in ["twin", "chain", "mixed", "punch"]:
+		await _combo(id)
+
+	await _place()
+	Story.assign(Skills.BASIC_SLOT, "twin")
+	await _key("attack_alt")
+	await _wait(11)
+	_check(is_instance_valid(player.arts._disc), "V 보조 입력으로 양날창 투척")
+	await _key("attack_alt")
+	_check(player.arts._disc.returning, "다시 누르면 양날창 회수")
+	await _wait(75)
+
+	await _place()
+	Story.assign(Skills.BASIC_SLOT, "great")
+	Input.action_press("attack")
+	await _wait(74)
+	_check(player.skill == "great_heavy" and player.arts._charge >= 0.6, "X 길게 눌러 대검 충전")
+	Input.action_release("attack")
+	await _wait(58)
+	_check(foe.health < HP, "충전 공격 피해")
+
+	await _place(80)
+	Story.assign(0, "grave")
+	await _key("skill1")
+	await _wait(52)
+	_check(player.arts._legion.size() == 5, "망자 다섯 소환")
+	await _wait(60)
+	_check(foe.health < HP, "망자가 독립적으로 공격")
+	var before := foe.health
+	await _key("skill1")
+	_check(player.arts._legion.is_empty() and foe.health < before, "재입력으로 망자 폭발")
+
+	await _place(59)
+	Story.assign(1, "hole")
+	var from := foe.position.x
+	await _key("skill2")
+	await _wait(85)
+	_check(not player.arts._hole.is_empty() and foe.position.x > from + 7.0 and foe.health < HP, "블랙홀이 적을 끌어당기고 피해")
+	await _wait(130)
+	_check(player.arts._hole.is_empty() and foe.health < HP - 56, "블랙홀 폭발 후 종료")
+
+	await _place(70)
+	Story.assign(2, "bloom")
+	await _key("skill3")
+	await _wait(68)
+	_check(not player.arts._storm.is_empty() and foe.health <= HP - 62, "벚꽃 발도 피해와 꽃보라")
+	await _wait(90)
+	_check(player.arts._storm.is_empty(), "꽃보라 종료")
+
+	await _place(44)
+	Story.assign(0, "mixed_rush")
+	await _key("skill1")
+	await _wait(220)
+	_check(player.arts._beat == 20 and foe.health < HP, "혼합 난무 20연격 실행")
+
+	await _place(60)
+	Story.assign(0, "bow_still")
+	await _key("skill1")
+	for i in 3:
+		await _key("skill1")
+	_check(player.arts._shots.size() == 4 and foe._slow_scale == 0.0, "시간 정지 화살 방향·연사 입력")
+	await _wait(168)
+	_check(player.arts._shots.is_empty() and foe.health < HP, "시간 정지 해제 후 화살 피해")
+
+	var missed: Array[String] = []
+	for id: String in PracticeMoves.DATA:
+		if Skills.is_basic(id):
+			continue
+		await _place()
+		player.health = player.max_health
+		player._invulnerable = 10.0
+		player.arts._sequence.clear()
+		Story.assign(0, id)
+		await _key("skill1")
+		if player.skill != id:
+			missed.append(id)
+		await _wait(225)
+	_check(missed.is_empty(), "스킬 전체를 장착해 단축키로 발동 %s" % [missed])
+
+	quit(1 if failed else 0)
