@@ -9,6 +9,7 @@ const CELL := Vector2i(128, 96) # tools/hero.mjs의 CELL_W, CELL_H
 const REACH_SCALE := 0.8
 const DASH_SPEED := 340.0
 const DASH_TIME := 0.16
+const INPUT_BUFFER := 0.40
 
 # 수치는 HTML 프로토타입(game/game.js)에서 가져왔다. 기술 수치는 skills.gd에 있다.
 @export var run_speed := 105.0
@@ -37,8 +38,6 @@ var _combo_base := ""
 var _queued := "" # 미리 눌러 둔 입력
 var _queued_time := 0.0
 var _queued_action := ""
-var _attack_held := 0.0
-var _used_hold := false
 var _dash_time := 0.0
 var _dash_ready := 0.0
 var _air_dash := true
@@ -87,8 +86,9 @@ func _ready() -> void:
 	add_child(window)
 
 func _physics_process(delta: float) -> void:
-	for id: String in _cooldowns:
-		_cooldowns[id] = maxf(0.0, _cooldowns[id] - delta)
+	for cooldowns: Dictionary in [_cooldowns, Story.grand_cooldowns]:
+		for id: String in cooldowns:
+			cooldowns[id] = maxf(0.0, cooldowns[id] - delta)
 	_hurt_time = maxf(0.0, _hurt_time - delta)
 	_invulnerable = maxf(0.0, _invulnerable - delta)
 	_drop_time = maxf(0.0, _drop_time - delta)
@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 		_air_dash = true
 
 	if health > 0 and _hurt_time <= 0.0:
-		_control(delta)
+		_control()
 	elif is_on_floor():
 		velocity.x = move_toward(velocity.x, 0.0, 400.0 * delta)
 
@@ -119,10 +119,11 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_animate()
 
-func _control(delta: float) -> void:
+func _control() -> void:
 	var axis := signf(Input.get_axis("move_left", "move_right"))
 	if _dash_time > 0.0:
 		return
+	_read_attacks()
 	if arts.locks_caster():
 		velocity.x = 0.0
 		return
@@ -150,28 +151,23 @@ func _control(delta: float) -> void:
 	if skill == Skills.PLUNGE:
 		return
 	var base: String = Story.slots[Skills.BASIC_SLOT]
-	if _queued_action == "attack" and Skills.is_basic(_queued) and _queued != base:
-		_queued = ""
-	if Input.is_action_pressed("attack"):
-		_attack_held += delta
-	else:
-		_attack_held = 0.0
-		_used_hold = false
-	if Input.is_action_just_pressed("attack_alt") and PracticeMoves.ALT.has(base):
-		_queue(PracticeMoves.ALT[base], "attack_alt")
-	for i in Story.slots.size():
-		var id: String = Story.slots[i]
-		if id == "":
-			continue
-		var action := "attack" if i == Skills.BASIC_SLOT else "skill%d" % (i + 1)
-		if Input.is_action_just_pressed(action):
-			_queue(id, action)
-		elif i == Skills.BASIC_SLOT and Input.is_action_pressed(action) and _queued == "" and not _used_hold:
-			_queue(id, action)
-	if _queued == base and base != "":
-		_attack(base)
+	if _queued_action == "attack":
+		if _queued == base and base != "":
+			_attack(base)
+		else:
+			_queued = ""
 	elif _queued != "":
 		use_skill(_queued, _queued_action)
+
+func _read_attacks() -> void:
+	for i in Skills.BASIC_SLOT:
+		var id: String = Story.slots[i]
+		var action := "skill%d" % (i + 1)
+		if id != "" and Input.is_action_just_pressed(action):
+			_queue(id, action)
+	var weapon: String = Story.slots[Skills.BASIC_SLOT]
+	if weapon != "" and (Input.is_action_just_pressed("attack") or (_queued == "" and Input.is_action_pressed("attack"))):
+		_queue(weapon, "attack")
 
 func _queue(what: String, action: String) -> void:
 	# 큰 기술 입력은 무기 공격 입력에 덮이지 않는다.
@@ -179,7 +175,7 @@ func _queue(what: String, action: String) -> void:
 		return
 	_queued = what
 	_queued_action = action
-	_queued_time = 0.32
+	_queued_time = INPUT_BUFFER
 
 func _dash(axis: float) -> void:
 	if axis != 0.0:
@@ -193,47 +189,26 @@ func _dash(axis: float) -> void:
 		_air_dash = false
 
 ## 지금 동작을 다음 것으로 끊어도 되는지: 타격 구간이 지났으면 된다.
-func _cancellable(for_skill: bool) -> bool:
+func _cancellable() -> bool:
 	if skill == "":
 		return true
 	if skill == Skills.PLUNGE:
 		return false
 	if arts.casting():
-		return false
-	if Skills.DATA.has(skill) and not Skills.DATA[skill].get("basic", false):
-		return false # 큰 기술은 끝까지 나간다
+		return arts.can_chain()
 	var data: Dictionary = Skills.info(skill)
 	if data.hits.is_empty():
 		return sprite.frame > data.get("shoot", 0)
-	var hit: Dictionary = data.hits[0] if for_skill else data.hits[-1]
-	return sprite.frame > (hit.frames[0] if for_skill else hit.frames[1])
+	return sprite.frame > data.hits[-1].frames[1]
 
-## 연타, 방향 입력, 길게 누르는 공격을 같은 기본 공격 칸에서 처리한다.
+## X는 장착 무기의 연타·띄우기·내려찍기를 처리한다.
 func _attack(base: String) -> void:
-	if not _cancellable(false):
+	if not _cancellable():
 		return
 	var on_floor := is_on_floor()
-	var direction := attack_direction(false)
-	if arts.direction_combo(base, direction):
-		_queued = ""
+	if not on_floor and Input.is_action_pressed("move_down"):
+		start_plunge(base)
 		return
-	if direction.y > 0.0 and not on_floor:
-		if base == "bow" and cooldown_of("bow_slide") <= 0.0:
-			use_skill("bow_slide", _queued_action)
-		else:
-			start_plunge(base)
-		return
-	if direction.y > 0.0 and PracticeMoves.DOWN.has(base):
-		var down: String = PracticeMoves.DOWN[base]
-		if cooldown_of(down) <= 0.0:
-			use_skill(down, _queued_action)
-			return
-	if is_zero_approx(direction.y) and _attack_held >= 0.48 and not _used_hold and PracticeMoves.HOLD.has(base):
-		var held: String = PracticeMoves.HOLD[base]
-		if cooldown_of(held) <= 0.0:
-			_used_hold = true
-			use_skill(held, _queued_action)
-			return
 	var id: String
 	if on_floor and Input.is_action_pressed("interact"):
 		id = Skills.launcher(base)
@@ -281,7 +256,10 @@ func body_rect() -> Rect2:
 	return Rect2(position.x - 5, position.y - 34, 10, 34)
 
 func cooldown_of(id: String) -> float:
-	return _cooldowns.get(id, 0.0)
+	return _cooldown_table(id).get(id, 0.0)
+
+func _cooldown_table(id: String) -> Dictionary:
+	return Story.grand_cooldowns if id in PracticeMoves.GRAND else _cooldowns
 
 func attack_direction(fallback := true) -> Vector2:
 	var direction := Vector2(signf(Input.get_axis("move_left", "move_right")), signf(Input.get_axis("interact", "move_down")))
@@ -298,15 +276,21 @@ func start_plunge(weapon: String) -> void:
 	_queued = ""
 
 func use_skill(id: String, action := "") -> void:
-	if health <= 0 or _hurt_time > 0.0:
+	if health <= 0 or _hurt_time > 0.0 or arts.locks_caster():
 		return
 	if arts.follow_up(id):
 		_queued = ""
 		return
 	var data := Skills.catalog(id)
-	if data.is_empty() or (cooldown_of(id) > 0.0 and not arts.continuation(id)) or not _cancellable(true):
+	if data.is_empty() or (cooldown_of(id) > 0.0 and not arts.continuation(id)) or not _cancellable():
 		return
-	_cooldowns[id] = data.get("cooldown", 0.0)
+	var cost := ceili(health * int(data.get("health_cost_percent", 0)) / 100.0)
+	if cost >= health:
+		return
+	if cost > 0:
+		health -= cost
+		health_changed.emit(health, max_health)
+	_cooldown_table(id)[id] = data.get("cooldown", 0.0)
 	if PracticeMoves.DATA.has(id) and not Skills.is_basic(id):
 		arts.start(id, action)
 	else:
@@ -439,6 +423,7 @@ func take_hit(damage: int, knockback: float) -> void:
 	velocity = Vector2(knockback, -110.0)
 	health_changed.emit(health, max_health)
 	if health == 0:
+		Story.grand_cooldowns.clear()
 		died.emit()
 
 func _on_animation_finished() -> void:

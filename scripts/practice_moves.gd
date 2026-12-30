@@ -1,14 +1,14 @@
 class_name PracticeMoves
 ## 무기 연습장 기술. 시간과 사거리는 균열의 방 크기와 이동 속도에 맞췄다.
 
+const GRAND_COOLDOWN := 30.0
+const GRAND := ["grave", "hole", "bloom"]
 const DATA := {
 	"twin": {"name": "양날창", "desc": "앞뒤를 번갈아 베는 5연격", "basic": true, "anim": "twin1", "icon": "glaive"},
 	"chain": {"name": "사슬낫", "desc": "낫과 사슬추를 쓰는 4연격", "basic": true, "anim": "chain1", "icon": "chain"},
-	"mixed": {"name": "혼합 콤보", "desc": "타격마다 일곱 무기를 바꾼다", "basic": true, "anim": "spear", "icon": "mixed"},
-	"grave": {"name": "망자 소환", "desc": "망자 다섯을 부른다. 다시 누르면 폭발한다", "weapon": "grave", "anim": "grave_rite", "cooldown": 16.0, "time": 0.85, "cue": 0.55},
-	"hole": {"name": "검은 손 블랙홀", "desc": "검은 손이 적을 빨아들여 터뜨린다", "weapon": "hole", "anim": "dark_rite", "cooldown": 14.0, "time": 1.0, "cue": 0.53},
-	"bloom": {"name": "벚꽃 발도", "desc": "시간을 늦추고 벤 뒤 꽃보라를 일으킨다", "weapon": "bloom", "anim": "bloom_draw", "cooldown": 14.0, "time": 1.48, "cue": 0.96},
-	"mixed_rush": {"name": "혼합 난무", "desc": "무기를 바꾸며 20번 연속으로 공격한다", "weapon": "mixed", "anim": "spear2", "cooldown": 16.0, "time": 3.55, "cue": 0.12},
+	"grave": {"name": "망자 소환", "desc": "망자 다섯을 부른다. 다시 누르면 폭발한다", "weapon": "grave", "anim": "grave_rite", "cooldown": GRAND_COOLDOWN, "health_cost_percent": 30, "time": 0.85, "cue": 0.55},
+	"hole": {"name": "검은 손 블랙홀", "desc": "검은 손이 적을 빨아들여 터뜨린다", "weapon": "hole", "anim": "dark_rite", "cooldown": GRAND_COOLDOWN, "health_cost_percent": 10, "time": 1.0, "cue": 0.53},
+	"bloom": {"name": "벚꽃 발도", "desc": "시간을 늦추고 벤 뒤 꽃보라를 일으킨다", "weapon": "bloom", "anim": "bloom_draw", "cooldown": GRAND_COOLDOWN, "time": 1.48, "cue": 0.96},
 	"spear_flurry": {"name": "연속 찌르기", "desc": "다섯 번 찌르고 길게 꿰뚫는다", "weapon": "spear", "anim": "spear2", "cooldown": 3.0, "time": 0.88, "cue": 0.10},
 	"spear_spin": {"name": "회전 창", "desc": "누르는 동안 창을 돌리며 움직인다", "weapon": "spear", "anim": "spear3", "cooldown": 3.0, "time": 1.22, "cue": 0.10, "hold": "repeat"},
 	"spear_lift": {"name": "띄우고 내려찍기", "desc": "적과 함께 뜬다. 공중에서 다시 누르면 내려찍는다", "weapon": "spear", "anim": "spear_up", "cooldown": 3.0, "time": 0.36, "cue": 0.10},
@@ -22,7 +22,7 @@ const DATA := {
 	"great_heavy": {"name": "모아 내려베기", "desc": "세 단계까지 모아 바닥을 가르며 벤다", "weapon": "great", "anim": "great", "cooldown": 4.0, "time": 0.53, "cue": 0.28, "hold": "charge"},
 	"great_whirl": {"name": "대회전", "desc": "돌면서 이동한다. 놓으면 내려찍는다", "weapon": "great", "anim": "great3", "cooldown": 4.0, "time": 1.32, "cue": 0.11, "hold": "repeat"},
 	"great_drag": {"name": "끌며 돌진", "desc": "대검을 끌며 달리다 적에게 닿으면 띄운다", "weapon": "great", "anim": "great_up", "cooldown": 4.0, "time": 0.55, "cue": 0.12},
-	"great_leap": {"name": "도약 강타", "desc": "뛰어오르고 좌우로 움직여 내려찍는다", "weapon": "great", "anim": "great_up", "cooldown": 5.0, "time": 0.92, "cue": 0.10},
+	"great_leap": {"name": "도약 강타", "desc": "뛰어올라 내려찍는다. 공중에서는 바로 떨어진다", "weapon": "great", "anim": "great_up", "cooldown": 5.0, "time": 0.92, "cue": 0.10},
 	"great_wave": {"name": "검풍", "desc": "바닥을 따라 날아가는 푸른 검풍", "weapon": "great", "anim": "great2", "cooldown": 3.0, "time": 0.45, "cue": 0.15},
 	"sword_iaido": {"name": "발도", "desc": "여덟 방향으로 베며 세 번까지 돌진한다", "weapon": "sword", "anim": "iaido_draw", "cooldown": 4.0, "time": 0.26, "cue": 0.06},
 	"sword_rapid": {"name": "연속 베기", "desc": "누르는 동안 걸으면서 짧게 벤다", "weapon": "sword", "anim": "sword2", "cooldown": 3.0, "time": 1.10, "cue": 0.07, "hold": "repeat"},
@@ -55,21 +55,8 @@ const AIR_CHAINS := {
 	"punch": ["fist_air1", "fist_air2", "fist_air3"],
 	"twin": ["twin_air1", "twin_air2", "twin_air3"],
 	"chain": ["chain_air1", "chain_air2", "chain_air3"],
-	"mixed": ["spear_air1", "bow_air1", "chain_air1", "fist_air1", "air1", "twin_air1", "great_air1"],
 }
-const UP := {"punch": "fist_up", "twin": "twin_up", "chain": "chain_up", "mixed": "spear_up"}
-const DOWN := {
-	"spear": "spear_vault", "twin": "twin_wheel", "great": "great_wave", "sword": "sword_moon",
-	"bow": "bow_slide", "chain": "chain_sweep", "punch": "fist_sweep", "mixed": "great_leap",
-}
-const HOLD := {
-	"spear": "spear_spin", "twin": "twin_wheel", "great": "great_heavy", "sword": "sword_rapid",
-	"bow": "bow_charge", "chain": "chain_whirl", "punch": "fist_barrage", "mixed": "great_heavy",
-}
-const ALT := {
-	"spear": "spear_throw", "twin": "twin_disc", "great": "great_drag", "sword": "sword_iaido",
-	"bow": "bow_backstep", "chain": "chain_hook", "punch": "fist_grab", "mixed": "mixed_rush",
-}
+const UP := {"punch": "fist_up", "twin": "twin_up", "chain": "chain_up"}
 
 const STEPS := {
 	"great3": {"anim": "great3", "fps": 26.0, "step": 135.0, "step_frame": 4, "heavy": true, "hits": [{"frames": [4, 6], "damage": 22, "knockback": 82.0, "box": Rect2(-26, -57, 98, 55)}]},

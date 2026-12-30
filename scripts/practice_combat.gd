@@ -23,13 +23,6 @@ const FINISHERS := {
 	"fist_barrage": [20, Rect2(-4, -43, 58, 38)],
 	"fist_cyclone": [22, Rect2(-40, -48, 80, 46)],
 }
-const RUSH := [
-	["spear2", "thrust"], ["bow2", "arrow"], ["chain1", "pull"], ["punch2", "strike"],
-	["iaido_draw", "slash"], ["twin_split", "spin"], ["great3", "spin"], ["spear_up", "lift"],
-	["bow", "arrow"], ["iaido_draw", "slash"], ["twin3", "slash"], ["great3", "spin"],
-	["fist4", "strike"], ["twin2", "thrust"], ["great", "slam"], ["chain3", "pull"],
-	["punch3", "strike"], ["twin_up", "lift"], ["iaido_draw", "slash"], ["iaido_draw", "finish"],
-]
 const CHAINED := ["sword_iaido", "bow_backstep"]
 const ASCENTS := ["spear_lift", "twin_helix", "fist_dragon"]
 const LEAPS := ["spear_vault", "great_leap"]
@@ -74,18 +67,15 @@ func casting() -> bool:
 	return _id != "" and player.skill == _id
 
 func locks_caster() -> bool:
-	return casting() and _id in ["grave", "hole", "bloom"]
+	return casting() and _id in PracticeMoves.GRAND
 
-func direction_combo(weapon: String, direction: Vector2) -> bool:
-	if weapon == "spear" and _live(_spear):
-		return follow_up("spear_throw", true, direction)
-	if weapon == "chain" and _bound_kind == "chain_hook" and _bound_time > 0.0:
-		return follow_up("chain_hook", true, direction)
-	if weapon == "punch" and _bound_kind == "fist_grab" and _bound_time > 0.0:
-		return follow_up("fist_grab", true, direction)
-	return false
+func can_chain() -> bool:
+	# 연타의 마지막 타격, 차지 발동, 도약의 착지까지 처리한 뒤 이어간다.
+	if locks_caster() or _id == "bow_still" or REPEATS.has(_id) or _charging or _falling:
+		return false
+	return _beat > 0 and _elapsed >= _cue + 0.06 and _elapsed >= _motion_until
 
-func follow_up(id: String, from_combo := false, direction := Vector2.ZERO) -> bool:
+func follow_up(id: String) -> bool:
 	match id:
 		"grave":
 			if _legion.is_empty():
@@ -101,9 +91,9 @@ func follow_up(id: String, from_combo := false, direction := Vector2.ZERO) -> bo
 				return true
 		"spear_throw":
 			if _live(_spear):
-				if direction.y > 0 or (not from_combo and player.attack_direction(false).y > 0):
+				if player.attack_direction(false).y > 0.0:
 					_spear.recall()
-				elif player._cancellable(false):
+				elif player._cancellable():
 					var to := _spear.position - _hand()
 					_spear.recall()
 					_start_motion_skill(id, "rise", to.limit_length(138.0) / 0.29, 0.29)
@@ -114,15 +104,9 @@ func follow_up(id: String, from_combo := false, direction := Vector2.ZERO) -> bo
 			if _live(_disc):
 				_disc.recall()
 				return true
-		"chain_hook", "fist_grab":
-			if _bound_kind == id and _bound_time > 0.0 and player._cancellable(false):
-				if not from_combo:
-					direction = player.attack_direction(false)
-				var next := "chain_fling" if direction.y > 0 else "chain_reel"
-				if id == "fist_grab":
-					_finish_grab(direction.y)
-				else:
-					start(next, "")
+		"fist_grab":
+			if _bound_kind == id and _bound_time > 0.0 and player._cancellable():
+				_finish_grab(player.attack_direction(false).y)
 				return true
 	return false
 
@@ -139,7 +123,7 @@ func recast_ready(id: String) -> bool:
 			return _live(_disc)
 		"bow_still":
 			return _id == id and _shots.size() < 10
-		"fist_grab", "chain_hook":
+		"fist_grab":
 			return _bound_kind == id and _bound_time > 0.0
 	return continuation(id)
 
@@ -158,7 +142,7 @@ func start(id: String, action: String) -> void:
 		player.facing = int(signf(_aim.x))
 	_cast_at = player.position
 	effects.cast_at(_cast_at, player.facing)
-	if id in ["grave", "hole", "bloom", "mixed_rush", "bow_still"]:
+	if id in PracticeMoves.GRAND or id == "bow_still":
 		_duration = PracticeArt.duration(id)
 		match id:
 			"grave":
@@ -168,6 +152,8 @@ func start(id: String, action: String) -> void:
 			"bloom":
 				_cue = PracticeArt.event(id, "cut", _cue)
 	_air = not player.is_on_floor()
+	if _air and id in ASCENTS:
+		_sequence.erase(id)
 	_falling = false
 	_motion = Vector2.ZERO
 	_motion_until = 0.0
@@ -235,8 +221,6 @@ func _update_cast(delta: float) -> void:
 
 	if REPEATS.has(_id):
 		_repeat(held)
-	elif _id == "mixed_rush":
-		_rush()
 	elif _beat == 0 and _elapsed >= _cue:
 		_beat = 1
 		_act()
@@ -265,10 +249,11 @@ func _repeat(held: bool) -> void:
 		elif _beat % 2 == 0 and not free:
 			_play(PracticeMoves.DATA[_id].anim, 0.33)
 		var pull := -80.0 if _id == "chain_whirl" else 35.0
+		var lift := -95.0 if _id == "sword_rapid" and not player.is_on_floor() else 0.0
 		if absf(box.get_center().x) < 1.0:
 			_burst(player.position + Vector2(0, -23), box.size.x * 0.5, spec[2], pull, 0)
 		else:
-			_strike(box, spec[2], pull)
+			_strike(box, spec[2], pull, lift)
 		_beat += 1
 	if not free:
 		var axis := player.attack_direction(false).x
@@ -315,11 +300,14 @@ func _act() -> void:
 				if _id in ASCENTS:
 					_open_chain(_id, 1, 0.9)
 		"spear_vault", "great_leap":
-			_strike(_line_box(49), 12, 30, -190)
-			player.velocity.y = -268
-			_motion_until = _elapsed + 0.17
-			_motion = Vector2(132 * player.facing, -225.0)
 			_falling = true
+			if _air and _id == "great_leap":
+				player.velocity.y = 440.0
+			else:
+				_strike(_line_box(49), 12, 30, -190)
+				player.velocity.y = -268
+				_motion_until = _elapsed + 0.17
+				_motion = Vector2(132 * player.facing, -225.0)
 		"great_heavy", "fist_palm":
 			var level := _level()
 			var great := _id == "great_heavy"
@@ -390,7 +378,8 @@ func _act() -> void:
 func _catch() -> void:
 	var start_at := _hand()
 	var destination := start_at + _aim * (43.0 if _id == "fist_grab" else 130.0)
-	var enemy := _bound if is_instance_valid(_bound) and _bound.alive() else null
+	var follow_chain := _id in ["chain_reel", "chain_fling"] and _bound_kind == "chain_hook" and _bound_time > 0.0
+	var enemy := _bound if follow_chain and is_instance_valid(_bound) and _bound.alive() else null
 	if enemy == null:
 		enemy = _target(start_at, _aim, 48 if _id == "fist_grab" else 130, 19)
 	if enemy != null:
@@ -441,7 +430,7 @@ func _finish_grab(vertical: float) -> void:
 	_bound_time = 0.0
 
 func _land_leap() -> void:
-	if _elapsed < 0.33:
+	if _elapsed < 0.33 and not (_air and _id == "great_leap"):
 		player.velocity.x = player.attack_direction(false).x * 140.0
 		return
 	if not player.is_on_floor() and not player.is_on_ceiling() and _elapsed < 1.35:
@@ -449,33 +438,6 @@ func _land_leap() -> void:
 		return
 	_burst(player.position + Vector2(0, -12), 55, 34, 180.0, -165.0)
 	_finish()
-
-func _rush() -> void:
-	var starts: Array = PracticeArt.clip("mixed_rush").events.starts
-	if _beat >= RUSH.size() or _elapsed < float(starts[_beat]) + 0.11:
-		return
-	var step: Array = RUSH[_beat]
-	var enemy := _target(_hand(), Vector2.ZERO, 125.0, 125.0)
-	if enemy != null:
-		var dx := enemy.body_rect().get_center().x - player.position.x
-		if absf(dx) > 5.0:
-			player.facing = int(signf(dx))
-		if absf(dx) > 30.0:
-			_motion = Vector2(280 * player.facing, clampf((enemy.body_rect().get_center().y - _hand().y) * 6.0, -180.0, 120.0))
-			_motion_until = _elapsed + 0.12
-	_play(step[0], 0.23)
-	var type: String = step[1]
-	match type:
-		"arrow":
-			_projectile("arrow", _hand(), Vector2(player.facing, 0), 485, 13, true)
-		"spin":
-			_burst(_hand(), 58, 12, 20, -66)
-		"finish":
-			_strike(_line_box(135, 80), 40, 175, -125, true)
-		_:
-			var lift := -255.0 if type == "lift" else (150.0 if type == "slam" else -62.0)
-			_strike(_line_box(92 if type == "pull" else 72, 59), 10 + _beat / 6, -90.0 if type == "pull" else 22.0, lift, true)
-	_beat += 1
 
 func _summon() -> void:
 	var offsets: Array[float] = [-58.0, 34.0, 78.0, -26.0, 104.0]

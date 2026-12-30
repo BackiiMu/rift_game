@@ -52,12 +52,6 @@ static func _practice_icon(on: CanvasItem, art: String, at: Vector2, r: float) -
 				var center := at + Vector2(0.51 * i - 0.76, 0.85 - i * 0.36) * r
 				on.draw_arc(center, r * 0.29, 0.0, TAU, 9, edge if i % 2 == 0 else blue, 1.5)
 			on.draw_arc(at + Vector2(0.37, -0.60) * r, r * 0.63, -2.9, 0.72, 14, blue, 2.3)
-		"mixed":
-			for i in 3:
-				var d := Vector2.from_angle(-1.62 + (i - 1) * 0.63)
-				on.draw_line(at - d * r * 0.62, at + d * r * 1.14, edge, 3)
-				on.draw_line(at - d * r * 0.21, at + d * r, blue, 1)
-			on.draw_circle(at, r * 0.25, Color("#d7f1ff"))
 		"hole":
 			on.draw_circle(at, r, Color("#191024"))
 			for i in 3:

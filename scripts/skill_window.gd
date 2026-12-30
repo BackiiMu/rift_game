@@ -266,6 +266,8 @@ func _draw_words(on: Node2D) -> void:
 	var basic := tab_id() == "basic"
 	SkillUi.say(on, data.name, Vector2(cx, 123), 13, Color("#f0e6da"))
 	SkillUi.say(on, "기본 공격" if basic else "스킬 공격  ·  %s초" % str(data.cooldown), Vector2(cx, 140), 8, Color("#c89098"))
+	if data.has("health_cost_percent"):
+		SkillUi.say(on, "현재 체력 %d%% 소모" % data.health_cost_percent, Vector2(cx, 158), 8, Color("#e3919e"))
 	var rows: Array[String] = [""]
 	for word: String in data.desc.split(" "):
 		var longer := (rows[-1] + " " + word).strip_edges()

@@ -22,6 +22,13 @@ func _wait(frames: int) -> void:
 	for i in frames:
 		await physics_frame
 
+func _wait_for_skill(id: String, frames: int) -> bool:
+	for i in frames:
+		if player.skill == id:
+			return true
+		await physics_frame
+	return player.skill == id
+
 func _key(action: String) -> void:
 	var event := InputEventAction.new()
 	event.action = action
@@ -68,6 +75,7 @@ func _place(offset := 23.0) -> void:
 	player._queued = ""
 	player.arts.cancel()
 	player._cooldowns.clear()
+	Story.grand_cooldowns.clear()
 	foe.position = ORIGIN + Vector2(offset, 0)
 	foe.velocity = Vector2.ZERO
 	foe.health = HP
@@ -130,61 +138,97 @@ func _run() -> void:
 	arena.add_child(foe)
 	await _wait(53)
 
-	for id: String in ["twin", "chain", "mixed", "punch"]:
+	for id: String in ["twin", "chain", "punch"]:
 		await _combo(id)
 
 	await _place()
-	Story.assign(Skills.BASIC_SLOT, "twin")
-	await _key("attack_alt")
+	Story.assign(Skills.BASIC_SLOT, "great")
+	Story.assign(0, "twin_disc")
+	await _key("skill1")
 	await _wait(11)
-	_check(is_instance_valid(player.arts._disc), "V 보조 입력으로 양날창 투척")
-	await _key("attack_alt")
-	_check(player.arts._disc.returning, "다시 누르면 양날창 회수")
+	_check(is_instance_valid(player.arts._disc) and Story.slots[Skills.BASIC_SLOT] == "great", "개별 단축키로 양날창을 투척하고 X에는 대검 유지")
+	await _key("skill1")
+	_check(player.arts._disc.returning, "투척에 등록한 같은 키로 양날창 회수")
 	await _wait(75)
 
 	await _place()
-	Story.assign(Skills.BASIC_SLOT, "great")
+	Story.assign(0, "great_heavy")
 	Input.action_press("attack")
 	await _wait(74)
-	_check(player.skill == "great_heavy" and player.arts._charge >= 0.6, "X 길게 눌러 대검 충전")
+	_check(player.skill != "great_heavy" and player.cooldown_of("great_heavy") == 0.0, "X 길게 누르기는 등록 기술을 발동하지 않음")
 	Input.action_release("attack")
+	await _place()
+	Input.action_press("skill1")
+	await _wait(48)
+	_check(player.skill == "great_heavy" and player.arts._charge >= 0.6, "등록한 키를 길게 눌러 대검 충전")
+	Input.action_release("skill1")
 	await _wait(58)
 	_check(foe.health < HP, "충전 공격 피해")
 
+	await _place()
+	Story.assign(0, "fist_dragon")
+	Story.assign(1, "sword_rapid")
+	Story.assign(2, "great_leap")
+	await _key("skill1")
+	await _key("skill2")
+	_check(player.skill == "fist_dragon" and player._queued == "sword_rapid", "띄우기 명중 전에 입력한 다음 기술을 예약")
+	var air_slash := await _wait_for_skill("sword_rapid", 16)
+	_check(air_slash and not player.is_on_floor(), "어퍼컷 뒤 연속 베기가 공중에서 이어짐")
+	await _key("skill3")
+	_check(await _wait_for_skill("great_leap", 28) and player.arts._air, "연속 베기 뒤 직접 누른 도약 강타가 공중에서 이어짐")
+
+	await _place()
+	await _key("skill2")
+	_check(player.skill == "sword_rapid" and player.cooldown_of("fist_dragon") == 0.0, "먼저 누른 연속 베기가 독립 실행")
+	await _key("skill1")
+	_check(await _wait_for_skill("fist_dragon", 28), "반대 순서에서도 누른 순서대로 연결")
+	_check(not Story.owned().has("mixed_rush") and not Story.owned().has("mixed"), "시연용 혼합 콤보는 등록 목록에서 제외")
+
 	await _place(80)
+	player.health = 80
 	Story.assign(0, "grave")
 	await _key("skill1")
+	_check(player.health == 56 and player.cooldown_of("grave") > 29.8, "망자 소환 80 → 56, 쿨다운 30초")
 	await _wait(ceili(PracticeArt.duration("grave") * 60.0))
 	_check(player.arts._legion.size() == 5, "망자 다섯 소환")
 	await _wait(60)
 	_check(foe.health < HP, "망자가 독립적으로 공격")
 	var before := foe.health
+	var remaining := player.cooldown_of("grave")
 	await _key("skill1")
 	await _wait(80)
 	_check(player.arts._legion.is_empty() and foe.health < before, "재입력으로 망자 폭발")
+	_check(player.health == 56 and player.cooldown_of("grave") < remaining, "망자 폭발은 체력을 다시 쓰거나 쿨다운을 초기화하지 않음")
+	await _key("skill1")
+	_check(player.skill == "" and player.health == 56 and player.arts._legion.is_empty(), "쿨다운 동안 망자 재소환 차단")
 
 	await _place(93)
+	player.health = 53
 	Story.assign(1, "hole")
 	var from := foe.position.x
 	await _key("skill2")
+	_check(player.health == 47 and player.cooldown_of("hole") > 29.8, "블랙홀 53 → 47, 쿨다운 30초")
 	await _wait(ceili((PracticeArt.event("hole", "open", 2.0) + 0.85) * 60))
 	_check(not player.arts._hole.is_empty() and foe.position.x > from + 7.0 and foe.health < HP, "블랙홀이 적을 끌어당기고 피해")
 	await _wait(200)
 	_check(player.arts._hole.is_empty() and foe.health < HP - 56, "블랙홀 폭발 후 종료")
+	await _key("skill2")
+	_check(player.skill == "" and player.health == 47, "쿨다운 중 블랙홀은 비용을 차감하지 않음")
 
 	await _place(70)
 	Story.assign(2, "bloom")
 	await _key("skill3")
+	_check(player.health == 47 and player.cooldown_of("bloom") > 29.8, "벚꽃 발도 쿨다운 30초")
 	await _wait(ceili((PracticeArt.event("bloom", "cut", 2.65) + 0.15) * 60.0))
 	_check(not player.arts._storm.is_empty() and foe.health <= HP - 62, "벚꽃 발도 피해와 꽃보라")
 	await _wait(190)
 	_check(player.arts._storm.is_empty(), "꽃보라 종료")
 
-	await _place(44)
-	Story.assign(0, "mixed_rush")
+	await _place()
+	player.health = 1
 	await _key("skill1")
-	await _wait(ceili(PracticeArt.duration("mixed_rush") * 60.0))
-	_check(player.arts._beat == 20 and foe.health < HP, "혼합 난무 20연격 실행")
+	await _key("skill2")
+	_check(player.skill == "" and player.health == 1 and player.cooldown_of("grave") == 0.0 and player.cooldown_of("hole") == 0.0, "비용을 낼 수 없으면 시전과 쿨다운 시작을 차단")
 
 	await _place(60)
 	Story.assign(0, "bow_still")

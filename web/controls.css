@@ -40,7 +40,7 @@ button.on { background: #6b5bb5; border-color: #fff; }
 
 #actions { grid-area: actions; align-self: end; display: grid; gap: 8px; padding: 0 8px 8px 0; }
 #skills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-#main { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 #main button { aspect-ratio: 1; border-radius: 50%; }
 
 /* 세로 화면: 게임은 위, 조작부는 아래 */

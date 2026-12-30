@@ -156,11 +156,11 @@ const { createFrame, clearFrame, painterFor, composite } = await import(new URL(
 const move = (path) => import(new URL(`fx/moves/${path}.js`, source));
 const [
   { SpearArts }, { TwinArts }, { GreatArts }, { KatanaArts }, { BowArts }, { ChainArts },
-  { FistArts }, { IaidoDash }, { MixArts }, { GraveArts }, hole, bloom,
+  { FistArts }, { IaidoDash }, { GraveArts }, hole, bloom,
   { Magic }, { Curse },
 ] = await Promise.all([
   move("spear-arts"), move("twin-arts"), move("great-arts"), move("katana-arts"), move("bow-arts"),
-  move("chain-arts"), move("fist-arts"), move("iaido-dash"), move("mix-arts"), move("grave-legion"),
+  move("chain-arts"), move("fist-arts"), move("iaido-dash"), move("grave-legion"),
   move("abyss-hand"), move("sakura-iaido"), import(new URL("magic.js", source)), import(new URL("curse.js", source)),
 ]);
 
@@ -496,24 +496,6 @@ const dying = controller(GraveArts, "grave");
 dying.raise("crawler", 0, 0, 0);
 dying.boom(dying.legion[0]);
 record("grave_burst", 0.75, (dt) => dying.tick(dt), (p, layer) => layer === "back" ? dying.drawPools(p) : dying.drawLegion(p));
-
-const rush = controller(MixArts, "mix");
-rush.foes = () => [{ x: 48, y: 0 }];
-const drawRush = rush.draw.bind(rush);
-rush.draw = (p) => {
-  const arrows = rush.bow.arrows;
-  rush.bow.arrows = [];
-  drawRush(p);
-  rush.bow.arrows = arrows;
-};
-const rushStarts = [];
-rush.begin = ((begin) => function (...args) {
-  rushStarts.push(this.t);
-  return begin.apply(this, args);
-})(rush.begin);
-rush.alt();
-capture("mixed_rush", rush, 7.6, { cue: 0.12 });
-clips.mixed_rush.events.starts = rushStarts;
 
 // Reuse the source's projectile renderers at the Godot projectile's live position.
 const spear = controller(SpearArts, "throw");

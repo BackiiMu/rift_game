@@ -83,9 +83,11 @@ func _run() -> void:
 	check(not scene.locked and run.room().cleared, "모두 잡으면 열림 (처치 %d)" % total)
 	var door: Dictionary = scene.doors.filter(func(d: Dictionary) -> bool: return d.to >= 0)[0]
 	var rect: Rect2 = door.rect
+	story.grand_cooldowns["bloom"] = 20.0
 	scene.player.position = Vector2(rect.get_center().x, rect.end.y if door.side in ["L", "R"] else 80.0)
 	await wait(10)
 	check(run.at == door.to, "문으로 다음 방 %d" % run.at)
+	check(current_scene.player.cooldown_of("bloom") > 19.0, "방을 옮겨도 대기술 쿨다운 유지")
 
 	# 읽어낸 기술이 적에게 피해를 주는지
 	run.start()

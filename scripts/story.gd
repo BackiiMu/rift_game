@@ -8,6 +8,7 @@ static var from_town := false
 static var deaths := 0
 static var just_died := false
 static var memories: Array[String] = []
+static var grand_cooldowns := {} # 새 방에서 플레이어 노드가 바뀌어도 유지되는 대기술 쿨다운
 
 const VOICE := "알 수 없는 목소리"
 const ME := "나"
@@ -90,7 +91,7 @@ static func reset_slots() -> void:
 		if not Skills.is_basic(id) and not PracticeMoves.DATA.has(id):
 			auto_assign(id)
 	if test_all_skills:
-		for id: String in ["grave", "hole", "bloom", "mixed_rush", "great_heavy", "bow_rain", "sword_iaido", "fire"]:
+		for id: String in ["grave", "hole", "bloom", "fist_dragon", "sword_rapid", "great_leap", "sword_iaido", "fire"]:
 			auto_assign(id)
 
 static func grant_all() -> void:

@@ -52,11 +52,13 @@ func _select_frame() -> void:
 				_art += "_down"
 		elif combat._id == "bow_slide" and combat._air:
 			_art += "_air"
+		elif combat._id == "great_leap" and combat._air:
+			_art = "plunge_great"
 		if PracticeMoves.DATA[combat._id].get("hold", "") == "charge":
 			_art += "_wind" if combat._charging else "_%d" % combat._level()
 		var clip := PracticeArt.clip(_art) if _art != "" else {}
 		if not clip.is_empty():
-			if combat._id in ["grave", "hole", "bloom", "mixed_rush"]:
+			if combat._id in PracticeMoves.GRAND:
 				_time = combat._elapsed
 			elif combat._charging:
 				_time = float(clip.seconds) * combat._charge / 1.05

@@ -20,6 +20,7 @@ static func room() -> Dictionary:
 	return rooms[at]
 
 static func start() -> void:
+	Story.grand_cooldowns.clear()
 	hp = 100
 	max_hp = 100
 	coins = 0

@@ -44,7 +44,6 @@ const CHAINS := {
 	"punch": ["punch", "punch2", "fist3", "fist4", "punch3"], "sword": ["sword", "sword2", "sword3"],
 	"twin": ["twin1", "twin2", "twin3", "twin4", "twin5"],
 	"chain": ["chain1", "chain2", "chain3", "chain4"],
-	"mixed": ["spear", "bow", "chain1", "punch", "sword", "twin1", "great1"],
 }
 const AIR_CHAIN := ["air1", "air2", "air3"] # 주먹·기본검의 공중 연타
 const LAUNCHER := "launch" # ↑+공격
