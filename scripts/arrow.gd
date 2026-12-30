@@ -62,6 +62,7 @@ func _physics_process(delta: float) -> void:
 	var next := position + velocity * delta
 	if kind == "rain_signal":
 		position = next
+		queue_redraw()
 		return
 	var wall := {}
 	if kind != "arrow" and not returning:

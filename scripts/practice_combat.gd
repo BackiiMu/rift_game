@@ -8,7 +8,7 @@ const REPEATS := {
 	"spear_spin": [6, 0.17, 8, Rect2(-43, -47, 86, 44)],
 	"twin_both": [3, 0.16, 13, Rect2(0, -39, 69, 34)],
 	"twin_wheel": [6, 0.16, 9, Rect2(-44, -46, 88, 43)],
-	"twin_split": [7, 0.125, 7, Rect2(-31, -49, 83, 48)],
+	"twin_split": [7, 0.062, 7, Rect2(-31, -49, 83, 48)],
 	"great_whirl": [6, 0.16, 10, Rect2(-49, -52, 98, 48)],
 	"sword_rapid": [7, 0.13, 8, Rect2(-6, -53, 64, 50)],
 	"chain_whirl": [6, 0.16, 8, Rect2(-61, -47, 122, 46)],
@@ -26,6 +26,7 @@ const FINISHERS := {
 const CHAINED := ["sword_iaido", "bow_backstep"]
 const ASCENTS := ["spear_lift", "twin_helix", "fist_dragon"]
 const LEAPS := ["spear_vault", "great_leap"]
+const SOURCE_TIMING := ["sword_moon", "bow_still", "bow_rain", "great_leap", "spear_vault", "great_drag"]
 
 var player: Player
 var effects := PracticeEffects.new()
@@ -37,6 +38,9 @@ var _elapsed := 0.0
 var _duration := 0.0
 var _cue := 0.0
 var _beat := 0
+var _art := ""
+var _art_start := 0.0
+var _last_hit := 0.0
 var _charge := 0.0
 var _charging := false
 var _aim := Vector2.RIGHT
@@ -46,7 +50,7 @@ var _falling := false
 var _air := false
 var _sequence := {}
 var _shots: Array[Vector2] = []
-var _rain_at := Vector2.ZERO
+var _rain := {}
 var _cast_at := Vector2.ZERO
 var _plunge_style := "sword"
 var _spear: Arrow
@@ -71,7 +75,9 @@ func locks_caster() -> bool:
 
 func can_chain() -> bool:
 	# 연타의 마지막 타격, 차지 발동, 도약의 착지까지 처리한 뒤 이어간다.
-	if locks_caster() or _id == "bow_still" or REPEATS.has(_id) or _charging or _falling:
+	if _id == "sword_rapid":
+		return _elapsed >= PracticeArt.event(_art, "recover", _duration) + 0.08
+	if locks_caster() or _id in SOURCE_TIMING or REPEATS.has(_id) or _charging:
 		return false
 	return _beat > 0 and _elapsed >= _cue + 0.06 and _elapsed >= _motion_until
 
@@ -85,7 +91,7 @@ func follow_up(id: String) -> bool:
 					_legion[i].detonate = maxf(0.0, _legion[i].age) + i * 0.13
 			return true
 		"bow_still":
-			if _id == id:
+			if casting() and _id == id and _elapsed < PracticeArt.event(id, "lower", _duration):
 				if _shots.size() < 10:
 					_set_still_arrow(player.attack_direction())
 				return true
@@ -122,19 +128,23 @@ func recast_ready(id: String) -> bool:
 		"twin_disc":
 			return _live(_disc)
 		"bow_still":
-			return _id == id and _shots.size() < 10
+			return casting() and _id == id and _elapsed < PracticeArt.event(id, "lower", _duration) and _shots.size() < 10
 		"fist_grab":
 			return _bound_kind == id and _bound_time > 0.0
 	return continuation(id)
 
 func start(id: String, action: String) -> void:
 	var data: Dictionary = PracticeMoves.DATA[id]
+	cancel()
 	_id = id
 	_action = action
 	_elapsed = 0.0
 	_cue = data.cue
 	_duration = data.time
 	_beat = 0
+	_art = ""
+	_art_start = 0.0
+	_last_hit = 0.0
 	_charge = 0.0
 	_charging = data.get("hold", "") == "charge"
 	_aim = player.attack_direction()
@@ -142,7 +152,7 @@ func start(id: String, action: String) -> void:
 		player.facing = int(signf(_aim.x))
 	_cast_at = player.position
 	effects.cast_at(_cast_at, player.facing)
-	if id in PracticeMoves.GRAND or id == "bow_still":
+	if id in PracticeMoves.GRAND:
 		_duration = PracticeArt.duration(id)
 		match id:
 			"grave":
@@ -151,6 +161,10 @@ func start(id: String, action: String) -> void:
 				_cue = PracticeArt.event(id, "open", _cue)
 			"bloom":
 				_cue = PracticeArt.event(id, "cut", _cue)
+	elif id in SOURCE_TIMING or REPEATS.has(id):
+		_use_recording(id)
+		if id == "bow_rain":
+			_cue = PracticeArt.event(id, "signal", _cue)
 	_air = not player.is_on_floor()
 	if _air and id in ASCENTS:
 		_sequence.erase(id)
@@ -160,17 +174,26 @@ func start(id: String, action: String) -> void:
 	player.skill = id
 	player.velocity.x = 0.0
 	_play("bow_air3" if id == "bow_slide" and _air else data.anim, _duration)
+	if _air and id in LEAPS:
+		_begin_leap_dive()
 	if id in CHAINED:
 		var remaining: int = _sequence[id].count if continuation(id) else 3
 		_open_chain(id, remaining - 1, 0.88)
 	elif id == "bow_still":
 		_shots.clear()
 		_set_still_arrow(_aim)
-	elif id == "bow_rain":
-		_rain_at = _hand() + Vector2(85 * player.facing, 0)
-		_projectile("rain_signal", _hand(), Vector2.UP, 390, 0, false, 0.46)
+
+func _use_recording(id: String, reset_cue := true) -> void:
+	_art = id
+	_art_start = _elapsed
+	var clip := PracticeArt.clip(id)
+	_duration = _art_start + float(clip.seconds)
+	if reset_cue:
+		_cue = _art_start + float(clip.cue)
 
 func cancel() -> void:
+	if casting() and _beat > 0:
+		effects.keep_tail()
 	_id = ""
 	_shots.clear()
 
@@ -190,6 +213,14 @@ func update(delta: float) -> void:
 
 func _update_cast(delta: float) -> void:
 	var held := _action != "" and Input.is_action_pressed(_action)
+	if REPEATS.has(_id) and _art == _id and not held and PracticeMoves.DATA[_id].has("hold"):
+		for suffix: String in ["_tap", "_short", "_medium"]:
+			var clip := _id + suffix
+			if PracticeArt.event(clip, "release", -1.0) >= _elapsed:
+				# 두 원본 녹화본은 키를 놓는 지점까지 같은 프레임을 갖는다.
+				_art = clip
+				_duration = PracticeArt.duration(clip)
+				break
 	if _charging:
 		_charge = minf(_charge + delta, 1.05)
 		_aim = player.attack_direction()
@@ -200,43 +231,44 @@ func _update_cast(delta: float) -> void:
 		_charging = false
 		_play(PracticeMoves.DATA[_id].anim, _duration)
 	_elapsed += delta
-	if _id == "bow_still":
+	if _id == "bow_still" and _elapsed < PracticeArt.event(_id, "loose", _duration):
 		for enemy: Mutant in get_tree().get_nodes_in_group("mutants"):
-			enemy.slow_for(0.12, 0.0)
+			enemy.slow_for(delta * 2.0, 0.0)
+	elif _id == "bow_still" and not _shots.is_empty():
+		_release_still()
 	elif _id == "bloom" and _elapsed < _cue:
 		for enemy: Mutant in get_tree().get_nodes_in_group("mutants"):
 			enemy.slow_for(0.14, 0.24)
-	elif _id == "bow_rain" and _elapsed < _cue:
-		_rain_at.x = clampf(_rain_at.x + player.attack_direction(false).x * delta * 140.0, player.position.x - 150.0, player.position.x + 150.0)
 
 	if _elapsed < _motion_until:
 		player.velocity = _motion
-		if _id == "great_drag" and _strike(_line_box(22, 35), 25, 70, -315, true) > 0:
+	if _id == "great_drag" and _art != "great_drag_finish":
+		if _elapsed >= 0.62 or (_elapsed > 0.20 and (player.is_on_wall() or _target(_hand(), Vector2(player.facing, 0), 37.0, 19.0) != null)):
 			_motion_until = 0.0
-			_finish()
-			return
-	elif _id in LEAPS and _falling:
-		_land_leap()
-		return
+			player.velocity.x = 0.0
+			_beat = 0
+			_use_recording("great_drag_finish")
+			_cue = _art_start + PracticeArt.event(_art, "hit", 0.10)
+	elif _falling:
+		_update_leap()
 
 	if REPEATS.has(_id):
-		_repeat(held)
+		_repeat()
 	elif _beat == 0 and _elapsed >= _cue:
 		_beat = 1
 		_act()
 	if casting() and _elapsed >= _duration and not _falling:
-		if _id == "bow_still":
-			_release_still()
 		_finish()
 
-func _repeat(held: bool) -> void:
+func _repeat() -> void:
 	var spec: Array = REPEATS[_id]
 	var free: bool = not PracticeMoves.DATA[_id].has("hold")
-	var keep := free or held or _beat < 2
+	var end := PracticeArt.event(_art, "finish", PracticeArt.event(_art, "recover", _duration))
+	var repeating := _elapsed < end
 	var spacing: float = spec[1]
 	if _id == "great_whirl":
 		spacing = lerpf(0.16, 0.11, clampf(_elapsed, 0.0, 1.0))
-	if _beat < spec[0] and _elapsed >= _cue + _beat * spacing and keep:
+	if _beat < spec[0] and _elapsed >= _cue + _beat * spacing and repeating:
 		var box: Rect2 = spec[3]
 		if _id == "twin_both":
 			if _beat == 1:
@@ -255,16 +287,17 @@ func _repeat(held: bool) -> void:
 		else:
 			_strike(box, spec[2], pull, lift)
 		_beat += 1
-	if not free:
+	if not free and repeating:
 		var axis := player.attack_direction(false).x
 		player.velocity.x = axis * 92.0
-		if _id == "twin_wheel" and held:
+		if _id == "twin_wheel":
 			player.velocity.x = player.facing * 123.0
-	if _beat > 0 and ((not keep and _elapsed >= _cue + _beat * 0.10) or _elapsed + 0.016 >= _duration):
-		if FINISHERS.has(_id):
-			var last: Array = FINISHERS[_id]
-			_strike(last[1], last[0], 145.0, -80.0, true)
-		_finish()
+	if _id == "sword_rapid" and _air and not player.is_on_floor():
+		player.velocity.y = minf(player.velocity.y, 14.0)
+	if _last_hit == 0.0 and not repeating and FINISHERS.has(_id):
+		var last: Array = FINISHERS[_id]
+		_strike(last[1], last[0], 145.0, -80.0, true)
+		_last_hit = _elapsed
 
 func _act() -> void:
 	match _id:
@@ -281,7 +314,7 @@ func _act() -> void:
 				_hit_screen(_view_in_room(), 62, 80, -145)
 			else:
 				_strike(Rect2(-39, -123, reach + 39, 160), 32, 80, -145, true)
-			var delay := PracticeArt.event("bloom", "storm", _elapsed + 0.37) - _elapsed if grand else 0.36
+			var delay := PracticeArt.event("bloom", "storm", _elapsed + 0.37) - _elapsed if grand else PracticeArt.event(_id, "echo", _elapsed + 0.60) - _elapsed
 			_storm = {"at": _cast_at, "face": player.facing, "reach": reach, "age": 0.0, "tick": delay, "delay": delay, "grand": grand}
 		"spear_throw", "twin_disc":
 			var spear := _id == "spear_throw"
@@ -301,13 +334,8 @@ func _act() -> void:
 					_open_chain(_id, 1, 0.9)
 		"spear_vault", "great_leap":
 			_falling = true
-			if _air and _id == "great_leap":
-				player.velocity.y = 440.0
-			else:
-				_strike(_line_box(49), 12, 30, -190)
-				player.velocity.y = -268
-				_motion_until = _elapsed + 0.17
-				_motion = Vector2(132 * player.facing, -225.0)
+			_strike(_line_box(49), 12, 30, -190)
+			player.velocity.y = -268
 		"great_heavy", "fist_palm":
 			var level := _level()
 			var great := _id == "great_heavy"
@@ -316,8 +344,11 @@ func _act() -> void:
 			if level == 2 and great:
 				_projectile("wave", _hand(), Vector2(player.facing, 0), 345, 20, true)
 		"great_drag":
-			_motion = Vector2(290 * player.facing, player.velocity.y)
-			_motion_until = _duration
+			if _art == "great_drag_finish":
+				_strike(_line_box(62, 46), 25, 70, -315, true)
+			else:
+				_motion = Vector2(290 * player.facing, player.velocity.y)
+				_motion_until = 0.62
 		"great_wave":
 			_projectile("wave", _hand() + Vector2(0, 7), Vector2(player.facing, 0), 335, 27, true)
 		"sword_iaido":
@@ -345,9 +376,9 @@ func _act() -> void:
 				_motion = Vector2(-225 * player.facing, -75)
 				_motion_until = _elapsed + 0.17
 		"bow_rain":
-			for i in 11:
-				var shot := _projectile("arrow", _rain_at + Vector2((i - 5) * 13, -142.0 - (i % 3) * 28.0), Vector2(0.14 * player.facing, 1).normalized(), 380, 9, true, 0.58)
-				shot.lift = 80
+			var delay := PracticeArt.event(_id, "rain", _elapsed + 0.85) - _elapsed
+			_rain = {"at": _hand() + Vector2(85 * player.facing, 0), "face": player.facing, "until": delay, "count": 0}
+			_projectile("rain_signal", _hand(), Vector2(0.2 * player.facing, -1).normalized(), 390, 0, false, 0.46)
 		"chain_hook", "chain_reel", "chain_fling", "fist_grab":
 			_catch()
 		"chain_sweep", "fist_sweep":
@@ -429,15 +460,30 @@ func _finish_grab(vertical: float) -> void:
 		player.deal_damage(_bound, 23 if slam else 16, push, -330.0 if throw_up else (-124.0 if slam else -60.0), true)
 	_bound_time = 0.0
 
-func _land_leap() -> void:
-	if _elapsed < 0.33 and not (_air and _id == "great_leap"):
-		player.velocity.x = player.attack_direction(false).x * 140.0
+func _begin_leap_dive() -> void:
+	var style := "great" if _id == "great_leap" else "spear"
+	_use_recording("dive_" + style)
+	_beat = 1
+	_falling = true
+
+func _update_leap() -> void:
+	if _art == _id:
+		var dive := PracticeArt.event(_id, "dive", 0.34)
+		if _elapsed >= dive or player.is_on_ceiling():
+			_begin_leap_dive()
+		else:
+			player.velocity.x = player.facing * 105.0 + player.attack_direction(false).x * 65.0
 		return
-	if not player.is_on_floor() and not player.is_on_ceiling() and _elapsed < 1.35:
+	if _elapsed < _cue:
+		player.velocity.y = -20.0
+		return
+	if not player.is_on_floor():
 		player.velocity = Vector2(player.attack_direction(false).x * 120.0, 440.0)
 		return
 	_burst(player.position + Vector2(0, -12), 55, 34, 180.0, -165.0)
-	_finish()
+	_falling = false
+	player.velocity.x = 0.0
+	_use_recording("land_" + ("great" if _id == "great_leap" else "spear"), false)
 
 func _summon() -> void:
 	var offsets: Array[float] = [-58.0, 34.0, 78.0, -26.0, 104.0]
@@ -450,6 +496,7 @@ func _update_lingering(delta: float) -> void:
 		_legion.clear()
 		_hole.clear()
 		_storm.clear()
+		_rain.clear()
 		return
 	for i in range(_legion.size() - 1, -1, -1):
 		var spirit := _legion[i]
@@ -476,6 +523,24 @@ func _update_lingering(delta: float) -> void:
 				_burst(spirit.at + Vector2(13 * spirit.face, -18), 22, 8, 43.0, 0.0)
 	_update_hole(delta)
 	_update_storm(delta)
+	_update_rain(delta)
+
+func _update_rain(delta: float) -> void:
+	if _rain.is_empty():
+		return
+	_rain.until -= delta
+	if _rain.count == 0 and _rain.until > 0.0:
+		_rain.at.x = clampf(_rain.at.x + player.attack_direction(false).x * delta * 140.0, player.position.x - 150.0, player.position.x + 150.0)
+	if _rain.until <= 0.0:
+		var i: int = _rain.count
+		var offset := Vector2(((i * 7) % 11 - 5) * 13.0, -142.0 - (i % 3) * 28.0)
+		var direction := Vector2(0.14 * _rain.face, 1).normalized()
+		var shot := _projectile("arrow", _rain.at + offset, direction, 380, 9, true, 0.58)
+		shot.lift = 80
+		_rain.until += 0.12
+		_rain.count += 1
+		if _rain.count == 11:
+			_rain.clear()
 
 func _update_hole(delta: float) -> void:
 	if _hole.is_empty():
@@ -510,7 +575,7 @@ func _update_storm(delta: float) -> void:
 			var edge := lerpf(view.position.x, view.end.x, progress if _storm.face > 0 else 1.0 - progress)
 			var band := Rect2(edge - 78.0, view.position.y, 156.0, view.size.y)
 			_hit_screen(view.intersection(band), 11, 36, -100)
-	elif _storm.age >= 0.36:
+	elif _storm.age >= _storm.delay:
 		var center: Vector2 = _storm.at + Vector2(_storm.face * _storm.reach * 0.5, -25)
 		_burst(center, _storm.reach * 0.53, 24, 98.0, -48.0)
 		_storm.clear()
@@ -644,5 +709,7 @@ func _play(anim: String, duration: float) -> void:
 	player.sprite.play(anim, natural / duration)
 
 func _finish() -> void:
+	if _id == "sword_iaido":
+		effects.keep_tail()
 	player.skill = ""
 	_id = ""

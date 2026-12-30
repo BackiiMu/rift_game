@@ -88,7 +88,7 @@ function splitHole(code) {
     if (hero || white) p.rect(L, T, W, H, hero ? BL[2] : C[4]);
     return;
   }
-  if (o.riftPass === "local" && white) {
+  if ((o.riftPass === "local" || o.riftPass === "tail") && white) {
     p.circle(HOLE.x, HOLE.y, 9, hex("#020104"));
     return;
   }
@@ -139,6 +139,17 @@ registerHooks({
     if (url.endsWith("/abyss-hand.js")) code = splitHole(code);
     if (url.endsWith("/spear-arts.js")) code = palette(code, "  drawSpear(p)", "export const STRING", metal);
     if (url.endsWith("/bow-arts.js")) code = palette(code, "  arrow(p, a)", "  draw(p)", metal);
+    if (url.endsWith("/katana-arts.js")) {
+      code = replace(code, "    const q = this.q, r = posed(q)", "    if (!p.tailOnly) {\n    const q = this.q, r = posed(q)");
+      code = replace(code, "    if (this.st === \"wind\") { const u", "    }\n    if (this.st === \"wind\") { const u");
+    }
+    if (url.endsWith("/iaido-dash.js")) {
+      code = replace(code, "if (this.showBody) this.at(", "if (this.showBody && !p.tailOnly) this.at(");
+    }
+    if (/\/(fist|spear|twin)-arts\.js$/.test(url)) {
+      code = replace(code, "for (let i = 0; i < r.n; i++) p.px(r.xs[i], r.ys[i], r.color[i]);",
+        "if (!p.tailOnly) for (let i = 0; i < r.n; i++) p.px(r.xs[i], r.ys[i], r.color[i]);");
+    }
     if (url.includes("/fx/moves/") && /\bposed(?:Hero)?\(/.test(code)) {
       code = 'import { posedHero, posedHeroHand } from "../../core/rig.js";\n' + code;
       if (url.endsWith("/grave-legion.js")) {
@@ -278,7 +289,9 @@ function controller(Ctor, name, setup = () => {}) {
 }
 
 function capture(id, m, sec, options = {}) {
-  const { hold = 0, fixed = false, cue = -1, excludeShot = false, timed = () => {}, drawExtra } = options;
+  const { hold = 0, fixed = false, cue = -1, excludeShot = false, timed = () => {}, drawExtra, marks = {} } = options;
+  const events = hold ? { release: hold } : {};
+  const tail = /^(sword_rapid|sword_rise|sword_iaido|spear_lift|twin_helix|fist_dragon)(_|$)/.test(id);
   let released = false;
   const tick = (dt, t) => {
     if (!released && hold && t >= hold) {
@@ -287,12 +300,16 @@ function capture(id, m, sec, options = {}) {
     }
     timed(m, t);
     m.update(dt);
+    for (const [name, test] of Object.entries(marks)) {
+      if (!(name in events) && test(m)) events[name] = t + dt;
+    }
   };
   record(id, sec, tick, (p, layer) => {
     if (layer === "screen_tint") return tintStrip(m, p);
     // Neutralize the source's actor translation for ordinary attacks: Godot owns player collision and movement.
     const x = fixed ? 0 : Math.round(m.x), y = fixed ? 0 : Math.round(m.y);
     p.tx = -x; p.ty = -y;
+    p.tailOnly = layer === "tail";
     if (layer === "back") {
       if (!m.drawBack) return;
       // Keep the original world trails and ground cracks at the actor. Move the wash to the viewport.
@@ -310,7 +327,7 @@ function capture(id, m, sec, options = {}) {
       m.draw(p);
       m.arrows = arrows;
     } else m.draw(p);
-  }, { fixed, cue, screenLayers: { screen_tint: strip } });
+  }, { fixed, cue, events, screenLayers: tail ? { screen_tint: strip, tail: null } : { screen_tint: strip } });
 }
 
 function special(id, Ctor, name, sec, options = {}) {
@@ -371,24 +388,61 @@ for (const [family, Ctor, name, st, cue] of [
 
 for (const [id, Ctor, name, length, cue, hold = 0] of [
   ["spear_flurry", SpearArts, "flurry", 1.19, 0.08, 0.87], ["spear_spin", SpearArts, "spin", 1.28, 0.13, 1.12],
-  ["spear_lift", SpearArts, "launch", 0.43, 0.12], ["spear_vault", SpearArts, "vault", 1.13, 0.14],
+  ["spear_lift", SpearArts, "launch", 0.43, 0.12],
   ["spear_throw", SpearArts, "throw", 0.43, 0.19], ["twin_both", TwinArts, "both", 0.69, 0.07],
   ["twin_wheel", TwinArts, "wheel", 1.26, 0.09, 0.70], ["twin_helix", TwinArts, "helix", 0.58, 0.12],
   ["twin_disc", TwinArts, "disc", 0.35, 0.13], ["twin_split", TwinArts, "split", 1.09, 0.13],
-  ["great_whirl", GreatArts, "whirl", 1.41, 0.14, 0.76], ["great_drag", GreatArts, "drag", 0.88, 0.42],
-  ["great_leap", GreatArts, "leap", 0.95, 0.18], ["great_wave", GreatArts, "wave", 0.53, 0.15],
+  ["great_whirl", GreatArts, "whirl", 1.41, 0.14, 0.76], ["great_drag", GreatArts, "drag", 0.88, 0.10],
+  ["great_wave", GreatArts, "wave", 0.53, 0.15],
   ["sword_rapid", KatanaArts, "rapid", 1.15, 0.09, 0.98], ["sword_rise", KatanaArts, "rise", 0.45, 0.09],
-  ["sword_moon", KatanaArts, "moon", 2.22, 1.00], ["bow_backstep", BowArts, "backstep", 0.48, 0.17],
-  ["bow_ricochet", BowArts, "ricochet", 0.48, 0.16], ["bow_rain", BowArts, "rain", 0.98, 0.34],
-  ["bow_still", BowArts, "still", 3.2, 0], ["chain_hook", ChainArts, "hook", 0.53, 0.24],
+  ["bow_backstep", BowArts, "backstep", 0.48, 0.17],
+  ["bow_ricochet", BowArts, "ricochet", 0.48, 0.16], ["chain_hook", ChainArts, "hook", 0.53, 0.24],
   ["chain_reel", ChainArts, "reel", 0.70, 0.28], ["chain_fling", ChainArts, "fling", 0.73, 0.28],
   ["chain_whirl", ChainArts, "whirl2", 1.32, 0.13, 0.92], ["chain_sweep", ChainArts, "sweep", 0.52, 0.17],
   ["fist_barrage", FistArts, "barrage", 1.24, 0.12, 0.92], ["fist_cyclone", FistArts, "cyclone", 1.24, 0.12, 0.88],
   ["fist_dragon", FistArts, "dragon", 0.54, 0.15], ["fist_grab", FistArts, "grab", 0.66, 0.10],
-]) special(id, Ctor, name, length, { hold, cue, excludeShot: Ctor === BowArts });
-special("sword_iaido", IaidoDash, "", 0.51, { cue: 0.24, setup(m) { m.quick = true; m.sword = 1; }, aim: [1, 0] });
-special("sword_iaido_up", IaidoDash, "", 0.51, { cue: 0.24, setup(m) { m.quick = true; m.sword = 1; }, aim: [1, -1] });
-special("sword_iaido_down", IaidoDash, "", 0.51, { cue: 0.24, setup(m) { m.quick = true; m.sword = 1; m.y = -76; }, aim: [1, 1] });
+]) {
+  const finish = {
+    spear_flurry: (m) => m.st === "pierce" && m.did,
+    twin_wheel: (m) => m.st === "both" && m.did === 3,
+    twin_split: (m) => m.st === "split" && m.did,
+    great_whirl: (m) => m.st === "over" && m.did,
+    chain_whirl: (m) => m.st === "lash" && m.did,
+    fist_barrage: (m) => m.st === "smash" && m.did,
+    fist_cyclone: (m) => m.st === "round" && m.did,
+  }[id];
+  const held = hold && id !== "spear_flurry";
+  const recovery = { twin_wheel: 0.84, great_whirl: 0.95, chain_whirl: 0.62, fist_barrage: 0.70, fist_cyclone: 0.65 }[id] ?? 0.37;
+  const marks = finish ? { finish } : {};
+  if (id === "sword_rapid") marks.recover = (m) => !m.held && m.st !== "cut";
+  if (id === "spear_spin") marks.recover = (m) => !m.held && m.st === "idle";
+  const options = { hold, cue, excludeShot: Ctor === BowArts, marks };
+  special(id, Ctor, name, held ? Math.max(length, hold + recovery) : length, options);
+  if (held) {
+    for (const [suffix, release] of [["tap", 0.10], ["short", 0.40], ["medium", 0.65]]) {
+      if (release >= hold) break;
+      special(id + "_" + suffix, Ctor, name, Math.max(release, 0.52, id === "great_whirl" ? 0.76 : 0) + recovery,
+        { ...options, hold: release });
+    }
+  }
+}
+special("sword_moon", KatanaArts, "moon", 2.42, { cue: 1.00, marks: { echo: (m) => m.swept } });
+special("bow_still", BowArts, "still", 4.10, { excludeShot: true,
+  marks: { lower: (m) => m.st === "drop", loose: (m) => m.st === "away" } });
+special("bow_rain", BowArts, "rain", 1.55, { excludeShot: true,
+  marks: { signal: (m) => !!m.rain, rain: (m) => m.rain?.falling } });
+special("great_leap", GreatArts, "leap", 0.58, { cue: 0.10, marks: { dive: (m) => m.st === "dive" } });
+special("spear_vault", SpearArts, "vault", 0.78, { cue: 0.13, marks: { dive: (m) => m.st === "slam" } });
+const dragFinish = controller(GreatArts, "drag");
+dragFinish.go("rise");
+dragFinish.s = 0.12;
+capture("great_drag_finish", dragFinish, 0.68, { cue: 0.10, marks: { hit: (m) => !!m.did } });
+for (const [suffix, y] of [["", 0], ["_up", -1], ["_down", 1]]) {
+  special("sword_iaido" + suffix, IaidoDash, "", 2.10, {
+    cue: 0.325, aim: [1, y],
+    setup(m) { m.quick = true; m.sword = 1; if (y > 0) m.y = -76; },
+  });
+}
 special("fist_sweep", FistArts, "fcombo", 0.42, { cue: 0.10, aim: [0, 1] });
 special("bow_slide", BowArts, "bcombo", 0.48, { cue: 0.16, aim: [0, 1], excludeShot: true });
 special("bow_slide_air", BowArts, "bcombo", 0.72, { cue: 0.13, aim: [0, 1], setup: air, excludeShot: true });
@@ -404,8 +458,10 @@ for (const [style, Ctor, name, dive] of [
   const m = controller(Ctor, name, air);
   m.go(dive);
   for (let i = 0; i < 160 && m.st !== "land"; i++) m.update(STEP);
-  capture("land_" + style, m, 0.27);
+  capture("land_" + style, m, style === "great" ? 0.70 : style === "spear" ? 0.52 : 0.27);
 }
+state("dive_great", GreatArts, "leap", 0.30, "dive", 0.14, (m) => { m.y = -141; });
+state("dive_spear", SpearArts, "vault", 0.30, "slam", 0.13, (m) => { m.y = -141; });
 const swordPlunge = controller(KatanaArts, "scombo", air);
 swordPlunge.dash({ x: 1, y: 1 }, true);
 capture("plunge_sword", swordPlunge, 0.35, { cue: 0.09 });
@@ -453,11 +509,13 @@ for (const [id, { mod, start, end, pace, marks }] of Object.entries(sections)) {
     const time = clock[Math.round(t / STEP)];
     if (layer === "back") return;
     if (layer === "screen_back") return mod.drawBack(p, time, opts);
-    const riftPass = { front: "local", screen_flash: "flash", screen_front: "screen_fx" }[layer];
-    mod.draw(p, time, { ...opts, riftPass });
+    if (id === "bloom" && layer === "tail") return;
+    const riftPass = { front: "local", tail: "tail", screen_flash: "flash", screen_front: "screen_fx" }[layer];
+    mod.draw(p, time, { ...opts, riftPass, body: layer === "tail" ? false : opts.body });
   }, { fixed: true, events, screenLayers: {
     screen_back: screen,
     screen_flash: screen,
+    tail: null,
     ...(id === "bloom" ? { screen_front: screen } : {}),
   } });
 }

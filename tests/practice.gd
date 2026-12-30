@@ -29,6 +29,13 @@ func _wait_for_skill(id: String, frames: int) -> bool:
 		await physics_frame
 	return player.skill == id
 
+func _wait_for_art(id: String, frames: int) -> bool:
+	for i in frames:
+		if player.arts.casting() and player.arts._art == id:
+			return true
+		await physics_frame
+	return false
+
 func _key(action: String) -> void:
 	var event := InputEventAction.new()
 	event.action = action
@@ -176,6 +183,10 @@ func _run() -> void:
 	_check(air_slash and not player.is_on_floor(), "어퍼컷 뒤 연속 베기가 공중에서 이어짐")
 	await _key("skill3")
 	_check(await _wait_for_skill("great_leap", 28) and player.arts._air, "연속 베기 뒤 직접 누른 도약 강타가 공중에서 이어짐")
+	_check(player.arts.effects._active.any(func(effect: Dictionary) -> bool: return effect.id == "sword_rapid_tap"), "연계해도 앞선 연속 베기의 잔상이 이어짐")
+	var landed := await _wait_for_art("land_great", 90)
+	await _wait(14)
+	_check(landed and player.is_on_floor() and player.skill == "great_leap", "도약 강타가 실제 착지 뒤에도 충격파와 자세를 재생")
 
 	await _place()
 	await _key("skill2")
@@ -183,6 +194,30 @@ func _run() -> void:
 	await _key("skill1")
 	_check(await _wait_for_skill("fist_dragon", 28), "반대 순서에서도 누른 순서대로 연결")
 	_check(not Story.owned().has("mixed_rush") and not Story.owned().has("mixed"), "시연용 혼합 콤보는 등록 목록에서 제외")
+
+	await _place(26)
+	player._invulnerable = 10.0
+	Story.assign(0, "fist_barrage")
+	await _key("skill1")
+	_check(player.arts._art == "fist_barrage_tap", "짧게 누르면 원본의 짧은 연타 영상을 재생")
+	await _wait(ceili(PracticeArt.event("fist_barrage_tap", "finish", 0.0) * 60.0))
+	_check(player.skill == "fist_barrage" and player.arts._last_hit > 0.0, "연타 마무리 타격 뒤에도 회복 동작을 재생")
+
+	await _place(39)
+	Story.assign(0, "great_drag")
+	await _key("skill1")
+	var drag_finish := await _wait_for_art("great_drag_finish", 48)
+	await _wait(12)
+	_check(drag_finish and player.skill == "great_drag" and player.arts._beat == 1, "끌며 돌진한 뒤 올려베기와 후속 효과를 재생")
+
+	await _place(72)
+	Story.assign(0, "sword_moon")
+	await _key("skill1")
+	await _wait(80)
+	await _key("skill2")
+	_check(player.skill == "sword_moon" and not player.arts._storm.is_empty(), "대발도 첫 베기에서 후속 베기 전까지 시전 유지")
+	await _wait(32)
+	_check(player.skill == "sword_moon" and player.arts._storm.is_empty(), "대발도 납도 후속 베기 뒤에도 원본 잔상 재생")
 
 	await _place(80)
 	player.health = 80
@@ -210,6 +245,10 @@ func _run() -> void:
 	_check(player.health == 47 and player.cooldown_of("hole") > 29.8, "블랙홀 53 → 47, 쿨다운 30초")
 	await _wait(ceili((PracticeArt.event("hole", "open", 2.0) + 0.85) * 60))
 	_check(not player.arts._hole.is_empty() and foe.position.x > from + 7.0 and foe.health < HP, "블랙홀이 적을 끌어당기고 피해")
+	player._invulnerable = 0.0
+	player.take_hit(1, 0.0)
+	_check(player.skill == "" and player.arts.effects._active.any(func(effect: Dictionary) -> bool: return effect.id == "hole"), "시전자 피격 후에도 열린 블랙홀의 원본 효과가 유지")
+	player.health = 47
 	await _wait(200)
 	_check(player.arts._hole.is_empty() and foe.health < HP - 56, "블랙홀 폭발 후 종료")
 	await _key("skill2")
@@ -236,6 +275,10 @@ func _run() -> void:
 	for i in 3:
 		await _key("skill1")
 	_check(player.arts._shots.size() == 4 and foe._slow_scale == 0.0, "시간 정지 화살 방향·연사 입력")
+	await _wait(173)
+	_check(player.skill == "bow_still" and not player.arts._shots.is_empty(), "시간 정지 연사가 화살을 놓는 동작까지 이어짐")
+	await _wait(20)
+	_check(player.skill == "bow_still" and player.arts._shots.is_empty(), "시간 정지 화살이 움직인 뒤에도 마무리 자세와 화면 효과 재생")
 	await _wait(ceili(PracticeArt.duration("bow_still") * 60.0 + 24.0))
 	_check(player.arts._shots.is_empty() and foe.health < HP, "시간 정지 해제 후 화살 피해")
 

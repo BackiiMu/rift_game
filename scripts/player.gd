@@ -235,6 +235,7 @@ func _attack(base: String) -> void:
 
 func _start(id: String, plunge_weapon := "") -> void:
 	var data: Dictionary = Skills.info(id)
+	arts.cancel()
 	skill = id
 	_shot = false
 	_already_hit = []
@@ -268,7 +269,6 @@ func attack_direction(fallback := true) -> Vector2:
 	return direction.normalized()
 
 func start_plunge(weapon: String) -> void:
-	arts.cancel()
 	var style := "glaive" if weapon == "twin" else weapon
 	arts._plunge_style = style
 	_start(Skills.PLUNGE, style)

@@ -28,6 +28,16 @@ func play(id: String, at: Vector2, face: float, angle := 0.0, span := 1.0, lengt
 	if duration > 0.0:
 		_active.append({"id": id, "at": at, "face": face, "angle": angle, "span": span, "age": 0.0, "time": duration})
 
+func keep_tail() -> void:
+	var clip := PracticeArt.clip(_art)
+	if not clip.has("tail") or _time >= float(clip.seconds):
+		return
+	var fixed: bool = clip.fixed
+	_active.append({
+		"id": _art, "at": _anchor if fixed else combat.player.position, "face": _facing if fixed else combat.player.facing,
+		"angle": 0.0, "span": 1.0, "age": _time, "time": PracticeArt.duration(_art), "tail": true,
+	})
+
 func _process(delta: float) -> void:
 	_phase = fposmod(_phase + delta, 1.0)
 	for i in range(_active.size() - 1, -1, -1):
@@ -43,6 +53,11 @@ func _select_frame() -> void:
 	_art = player.skill
 	_time = 0.0
 	if combat.casting():
+		if combat._art != "":
+			_art = combat._art
+			_time = minf(combat._elapsed - combat._art_start, PracticeArt.duration(_art))
+			player.sprite.self_modulate.a = 0.0
+			return
 		if combat._id in ["ice", "fire", "lightning", "blood_pact"]:
 			_art = ""
 		elif combat._id == "sword_iaido":
@@ -52,8 +67,6 @@ func _select_frame() -> void:
 				_art += "_down"
 		elif combat._id == "bow_slide" and combat._air:
 			_art += "_air"
-		elif combat._id == "great_leap" and combat._air:
-			_art = "plunge_great"
 		if PracticeMoves.DATA[combat._id].get("hold", "") == "charge":
 			_art += "_wind" if combat._charging else "_%d" % combat._level()
 		var clip := PracticeArt.clip(_art) if _art != "" else {}
@@ -62,6 +75,8 @@ func _select_frame() -> void:
 				_time = combat._elapsed
 			elif combat._charging:
 				_time = float(clip.seconds) * combat._charge / 1.05
+			elif combat._id == "sword_iaido" and combat._elapsed > combat._cue:
+				_time = float(clip.cue) + combat._elapsed - combat._cue
 			else:
 				_time = _align_cue(combat._elapsed, combat._duration, combat._cue, clip)
 	elif _art != "":
@@ -115,7 +130,8 @@ func _draw_layer(on: Node2D, layer: String) -> void:
 			time = spirit.dying
 		PracticeArt.draw_frame(on, PracticeArt.sample(clip, time, layer), spirit.at - feet, spirit.face)
 	for f: Dictionary in _active:
-		PracticeArt.draw_frame(on, PracticeArt.sample(f.id, f.age, layer), f.at - feet, f.face, f.angle, f.span)
+		var frame_layer := "tail" if layer == "front" and f.get("tail", false) else layer
+		PracticeArt.draw_frame(on, PracticeArt.sample(f.id, f.age, frame_layer), f.at - feet, f.face, f.angle, f.span)
 	if layer != "front":
 		return
 	if rope.size() == 2:
