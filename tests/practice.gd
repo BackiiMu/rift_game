@@ -99,6 +99,19 @@ func _run() -> void:
 	_spawn_hero()
 	await _wait(5)
 
+	var film := Vector2i(480, 270)
+	var origin := Vector2(158, 204)
+	for id: String in ["hole", "bloom"]:
+		var tint := PracticeArt.sample(id, 2.1, "screen_back")
+		_check(tint.size() == 7 and Vector2i(tint[3], tint[4]) == film, "%s 화면 전체 오버레이" % id)
+	for size: Vector2 in [Vector2(480, 270), Vector2(390, 736), Vector2(1280, 720)]:
+		var screen := Rect2(Vector2(6, 13), size)
+		for face: float in [-1.0, 1.0]:
+			var placement := PracticeArt.screen_placement(screen, face)
+			var a := placement * -origin
+			var b := placement * (Vector2(film) - origin)
+			_check(Rect2(a, b - a).abs().is_equal_approx(screen), "화면 여백·배율·좌우 %s / %s" % [size, face])
+
 	await _key("skill_window")
 	var window := player.get_node("SkillWindow")
 	_check(window.visible and window.page_count() >= 4, "K 기술창 페이지")

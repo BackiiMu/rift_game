@@ -68,7 +68,7 @@ var _legion: Array[Dictionary] = []
 func _ready() -> void:
 	player = get_parent()
 	add_child(effects)
-	effects.z_index = 4
+	effects.z_index = 20
 
 func casting() -> bool:
 	return _id != "" and player.skill == _id
@@ -292,9 +292,12 @@ func _act() -> void:
 		"bloom", "sword_moon":
 			var grand := _id == "bloom"
 			var reach := 420.0 if grand else 200.0
-			_strike(Rect2(-39, -123, reach + 39, 160), 62 if grand else 32, 80, -145, true)
+			if grand:
+				_hit_screen(_view_in_room(), 62, 80, -145)
+			else:
+				_strike(Rect2(-39, -123, reach + 39, 160), 32, 80, -145, true)
 			var delay := PracticeArt.event("bloom", "storm", _elapsed + 0.37) - _elapsed if grand else 0.36
-			_storm = {"at": _cast_at, "face": player.facing, "reach": reach, "age": 0.0, "tick": delay, "grand": grand}
+			_storm = {"at": _cast_at, "face": player.facing, "reach": reach, "age": 0.0, "tick": delay, "delay": delay, "grand": grand}
 		"spear_throw", "twin_disc":
 			var spear := _id == "spear_throw"
 			var shot := _projectile("spear" if spear else "disc", _hand(), _aim, 375 if spear else 265, 24 if spear else 13, not spear, 2.8)
@@ -540,9 +543,11 @@ func _update_storm(delta: float) -> void:
 			_storm.clear()
 		elif _storm.age >= _storm.tick:
 			_storm.tick = _storm.age + 0.19
-			var front := minf(_storm.reach, _storm.age * 610.0)
-			var at: Vector2 = _storm.at + Vector2(front * _storm.face, -28)
-			_burst(at, 78, 11, 36.0, -100.0)
+			var view := _view_in_room()
+			var progress := clampf((_storm.age - _storm.delay) / 0.85, 0.0, 1.0)
+			var edge := lerpf(view.position.x, view.end.x, progress if _storm.face > 0 else 1.0 - progress)
+			var band := Rect2(edge - 78.0, view.position.y, 156.0, view.size.y)
+			_hit_screen(view.intersection(band), 11, 36, -100)
 	elif _storm.age >= 0.36:
 		var center: Vector2 = _storm.at + Vector2(_storm.face * _storm.reach * 0.5, -25)
 		_burst(center, _storm.reach * 0.53, 24, 98.0, -48.0)
@@ -612,6 +617,16 @@ func _target(at: Vector2, aim: Vector2, reach: float, width: float, ignored: Arr
 
 func _line_box(reach: float, height := 46.0) -> Rect2:
 	return Rect2(-4.0, -height, reach + 4.0, height + 3.0)
+
+func _view_in_room() -> Rect2:
+	var viewport := get_viewport_rect()
+	var from_screen: Transform2D = player.get_parent().get_global_transform_with_canvas().affine_inverse()
+	return Rect2(from_screen * viewport.position, from_screen * viewport.end - from_screen * viewport.position).abs()
+
+func _hit_screen(box: Rect2, damage: int, push: float, lift: float) -> void:
+	for enemy: Mutant in get_tree().get_nodes_in_group("mutants"):
+		if enemy.alive() and box.intersects(enemy.body_rect()):
+			player.deal_damage(enemy, damage, push * player.facing, lift, damage >= 18)
 
 func _strike(box: Rect2, damage: int, push: float, lift := 0.0, heavy := false) -> int:
 	if player.facing < 0:

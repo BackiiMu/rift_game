@@ -6,9 +6,10 @@ import { deflateSync } from "node:zlib";
 
 const source = new URL("./weapon_practice_source/", import.meta.url);
 const output = new URL("../assets/practice/", import.meta.url);
+const heroSource = new URL("./hero.mjs", import.meta.url).href;
 const EDGE = "#4d7fd0", BLUE = "#9fd4ff", LIGHT = "#f2fbff", DARK = "#294e98";
 
-// Recolor at the weapon draw sites, before compositing. The original effect ramps, actors and particles stay intact.
+// Recolor the weapons before compositing so the effect ramps and particles retain their original colours.
 function palette(code, from, to, colors) {
   const a = code.indexOf(from), b = code.indexOf(to, a + from.length);
   if (a < 0 || b < 0) throw new Error(`Weapon section not found: ${from}`);
@@ -26,11 +27,99 @@ const metal = {
   "#c3cde0": BLUE, "#6d7893": EDGE, "#e4edf8": LIGHT,
   "#2a1430": DARK, "#6a2f5c": EDGE, "#efe2ea": BLUE, "#5b2340": EDGE,
 };
+
+function replace(code, before, after) {
+  if (!code.includes(before)) throw new Error(`Original draw site not found: ${before}`);
+  return code.replace(before, after);
+}
+
+function addRiftRig(code) {
+  code = `import { drawHero, CELL_W, CELL_H, FOOT_X, FOOT_Y } from ${JSON.stringify(heroSource)};\n${code}`;
+  code = replace(code, "function finish(S, restFrames) {", "function finish(S, restFrames, riftHero) {");
+  code = code.replaceAll("if (Mat[i] === 2) continue;", "if (Mat[i] >= 2) continue;");
+  code = replace(code, "if (Part[j] === 0 || Part[j] === Part[i]) continue;", "if (Part[j] === 0 || Part[j] === Part[i] || (Mat[i] === 3 && Mat[j] === 3)) continue;");
+  code = replace(code, "if (Part[i] === PART.chest) Col[i] = MARK;", "if (!riftHero && Part[i] === PART.chest) Col[i] = MARK;");
+  code = replace(code, "for (const i of list) for (const d of", "for (const i of list) if (Mat[i] !== 3) for (const d of");
+  code = replace(code, "function render(pose) {", "function render(pose, riftHero = false) {");
+  code = replace(code, "  drawBody(S);\n  clipBody = false;", "  drawBody(S);\n  if (riftHero) drawRiftBody(pose);\n  clipBody = false;");
+  code = replace(code, "return finish(S, REST_FRAMES);", "return finish(S, REST_FRAMES, riftHero);");
+  return code + `
+
+// Replace the practice mannequin at its draw site. Its joints and depth still place the original weapon.
+function drawRiftBody(pose) {
+  const pixels = drawHero(skeleton, pose, { rigAligned: true, wind: 0.48, phase: pose.lean ?? 0 });
+  const depth = new Map(touched.map((i) => [i, [Zb[i], Part[i]]]));
+  for (const i of touched) Part[i] = 0;
+  touched.length = 0;
+  curFrameIndex = -1;
+  for (let y = 0; y < CELL_H; y++) for (let x = 0; x < CELL_W; x++) {
+    const p = (y * CELL_W + x) * 4;
+    if (!pixels[p + 3]) continue;
+    const wx = x - FOOT_X, wy = FOOT_Y - y;
+    const i = (OY - wy) * BW + OX + wx;
+    const [z, part] = depth.get(i) ?? [-6, PART.head];
+    plot(i, z, 1, part, 3, wx, wy, pixels.readUInt32LE(p));
+  }
+}
+export function posedHero(pose) {
+  const key = "rift:" + keyOf(pose);
+  if (!CACHE.has(key)) {
+    if (CACHE.size > 6000) CACHE.clear();
+    CACHE.set(key, render(pose, true));
+  }
+  return CACHE.get(key);
+}
+export function posedHeroHand(pose) {
+  const pixels = drawHero(skeleton, pose, { rigAligned: true, handOnly: true });
+  const xs = [], ys = [], color = [];
+  for (let y = 0; y < CELL_H; y++) for (let x = 0; x < CELL_W; x++) {
+    const p = (y * CELL_W + x) * 4;
+    if (!pixels[p + 3]) continue;
+    xs.push(x - FOOT_X); ys.push(y - FOOT_Y); color.push(pixels.readUInt32LE(p));
+  }
+  return { n: xs.length, xs, ys, color };
+}
+`;
+}
+
+function splitHole(code) {
+  code = replace(code, "  if (hero) p.rect(L, T, W, H, BL[2]);", `
+  if (o.riftPass === "flash") {
+    if (hero || white) p.rect(L, T, W, H, hero ? BL[2] : C[4]);
+    return;
+  }
+  if (o.riftPass === "local" && white) {
+    p.circle(HOLE.x, HOLE.y, 9, hex("#020104"));
+    return;
+  }
+  if (hero && !o.riftPass) p.rect(L, T, W, H, BL[2]);`);
+  return replace(code, "const r = posed(q);", "const r = q._riftHero ? posedHero(q) : posed(q);")
+    .replace("body(p, q, tremble, 0, {", "body(p, { ...q, _riftHero: true }, tremble, 0, {");
+}
+
+function splitBloom(code) {
+  code = replace(code, "  if (hero) p.rect(L, T, W, H, C[5]);", `
+  if (o.riftPass === "flash") {
+    if (hero) p.rect(L, T, W, H, C[5]);
+    return;
+  }
+  if (o.riftPass === "screen_fx") {
+    if (t >= DRAW && t < GONE) slash(p, t - DRAW, C, hero);
+    if (!hero) falling(p, t, S, C, 1);
+    storm(p, t, S, C);
+    last(p, t, S, C);
+    return;
+  }
+  if (hero && !o.riftPass) p.rect(L, T, W, H, C[5]);`);
+  code = replace(code, "      slash(p, u, C, hero);", "      if (!o.riftPass) slash(p, u, C, hero);");
+  return replace(code, "  if (!hero) falling(p, t, S, C, 1);\n  storm", "  if (o.riftPass === \"local\") return;\n  if (!hero) falling(p, t, S, C, 1);\n  storm");
+}
+
 registerHooks({
   load(url, context, nextLoad) {
     if (!url.startsWith(source.href) || !url.endsWith(".js")) return nextLoad(url, context);
     let code = readFileSync(new URL(url), "utf8");
-    if (url.endsWith("/rig.js")) code = palette(code, "const STEEL =", "function blade", metal);
+    if (url.endsWith("/rig.js")) code = addRiftRig(palette(code, "const STEEL =", "function blade", metal));
     if (url.endsWith("/great-arts.js")) code = palette(code, "const TIP", "const WALK", metal);
     if (url.endsWith("/twin-arts.js")) {
       code = palette(code, "const TIP", "const WALK", metal);
@@ -45,9 +134,20 @@ registerHooks({
     if (url.endsWith("/sakura-iaido.js")) {
       code = palette(code, "const INK = ", "// ---- the close-up", metal);
       code = code.replace("...P(len, -3), 9, C[4], 0.35", `...P(len, -3), 9, hex("${BLUE}"), 0.35`);
+      code = splitBloom(code);
     }
+    if (url.endsWith("/abyss-hand.js")) code = splitHole(code);
     if (url.endsWith("/spear-arts.js")) code = palette(code, "  drawSpear(p)", "export const STRING", metal);
     if (url.endsWith("/bow-arts.js")) code = palette(code, "  arrow(p, a)", "  draw(p)", metal);
+    if (url.includes("/fx/moves/") && /\bposed(?:Hero)?\(/.test(code)) {
+      code = 'import { posedHero, posedHeroHand } from "../../core/rig.js";\n' + code;
+      if (url.endsWith("/grave-legion.js")) {
+        code = replace(code, "const r = posed(this.q)", "const r = posedHero(this.q)");
+      } else if (!url.endsWith("/abyss-hand.js")) {
+        code = code.replace(/\bposed\(/g, "posedHero(");
+        code = code.replace('posedParts(q).find((r) => r.name === "handN")', "posedHeroHand(q)");
+      }
+    }
     return { format: "module", source: code, shortCircuit: true };
   },
 });
@@ -66,16 +166,27 @@ const [
 
 const FPS = 30, STEP = 1 / 120;
 const bounds = { x0: -380, x1: 380, y0: -180 };
-const canvas = createFrame(530, 314, -196, -245);
+const project = readFileSync(new URL("../project.godot", import.meta.url), "utf8");
+const width = Number(project.match(/^window\/size\/viewport_width=(\d+)$/m)?.[1]);
+const height = Number(project.match(/^window\/size\/viewport_height=(\d+)$/m)?.[1]);
+if (!width || !height) throw new Error("Missing Godot viewport size");
+const view = [width, height, Math.round(width * 0.33), Math.round(height * 0.756)];
+const screen = { x: -view[2], y: -view[3], w: width, h: height };
+const strip = { ...screen, w: 1 };
+const canvas = createFrame(Math.max(530, width + 50), Math.max(314, height + 44), Math.min(-196, screen.x), Math.min(-245, screen.y));
 const pixels = Buffer.alloc(canvas.w * canvas.h * 4);
 const clips = Object.create(null), sheets = [];
 const packed = new Map();
 let shelf;
 
-function trim() {
+function trim(area) {
   composite(canvas, pixels);
   let x0 = canvas.w, y0 = canvas.h, x1 = 0, y1 = 0;
-  for (let y = 0; y < canvas.h; y++) for (let x = 0; x < canvas.w; x++) {
+  const left = area ? Math.max(0, area.x - canvas.ox) : 0;
+  const right = area ? Math.min(canvas.w, area.x + area.w - canvas.ox) : canvas.w;
+  const top = area ? Math.max(0, area.y - canvas.oy) : 0;
+  const bottom = area ? Math.min(canvas.h, area.y + area.h - canvas.oy) : canvas.h;
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
     if (!pixels[(y * canvas.w + x) * 4 + 3]) continue;
     x0 = Math.min(x0, x); y0 = Math.min(y0, y);
     x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
@@ -89,8 +200,8 @@ function newSheet() {
   sheets.push(shelf);
 }
 
-function pack() {
-  const box = trim();
+function pack(area) {
+  const box = trim(area);
   if (!box) return [];
   const { x, y, w, h } = box;
   const hash = createHash("sha256");
@@ -122,25 +233,35 @@ function pack() {
   return [...rect, x + canvas.ox, y + canvas.oy];
 }
 
-function frame(draw) {
+function frame(draw, area) {
   clearFrame(canvas);
   draw(painterFor(canvas));
-  return pack();
+  return pack(area);
 }
 
-function record(id, seconds, tick, draw, { fps = FPS, events = {}, fixed = false, cue = -1 } = {}) {
-  const front = [], back = [], count = Math.ceil(seconds * fps);
+function record(id, seconds, tick, draw, { fps = FPS, events = {}, fixed = false, cue = -1, screenLayers = {} } = {}) {
+  const layers = { front: [], back: [] };
+  for (const layer of Object.keys(screenLayers)) layers[layer] = [];
+  const count = Math.ceil(seconds * fps);
   let sim = 0;
   for (let i = 0; i < count; i++) {
     while (sim < Math.round(i * 120 / fps)) {
       tick(STEP, sim * STEP);
       sim++;
     }
-    front.push(frame((p) => draw(p, "front", i / fps)));
-    back.push(frame((p) => draw(p, "back", i / fps)));
+    for (const [layer, frames] of Object.entries(layers)) {
+      frames.push(frame((p) => draw(p, layer, i / fps), screenLayers[layer]));
+    }
   }
-  if (!front.some((r) => r.length)) throw new Error(`Empty animation: ${id}`);
-  clips[id] = { fps, seconds, cue, fixed, events, front, back };
+  if (!layers.front.some((r) => r.length)) throw new Error(`Empty animation: ${id}`);
+  clips[id] = { fps, seconds, cue, fixed, events, ...layers };
+}
+
+function tintStrip(m, p) {
+  if (!m.drawBack) return;
+  const tint = Object.create(p);
+  for (const method of ["px", "dot", "line", "glow", "rect", "disc", "shade"]) tint[method] = () => {};
+  m.drawBack(tint, [strip.x, strip.y, strip.w, strip.h]);
 }
 
 const closeTarget = (x = 45) => ({ x, ly: 0, lvy: 0, heavy: false, pass: false, held: false });
@@ -168,16 +289,18 @@ function capture(id, m, sec, options = {}) {
     m.update(dt);
   };
   record(id, sec, tick, (p, layer) => {
+    if (layer === "screen_tint") return tintStrip(m, p);
     // Neutralize the source's actor translation for ordinary attacks: Godot owns player collision and movement.
     const x = fixed ? 0 : Math.round(m.x), y = fixed ? 0 : Math.round(m.y);
     p.tx = -x; p.ty = -y;
     if (layer === "back") {
       if (!m.drawBack) return;
-      const dark = m.dark;
-      // The local trails and ground cracks are cut from the same frame. Screen fills are handled in the grand clips.
-      m.dark = 0;
+      // Keep the original world trails and ground cracks at the actor. Move the wash to the viewport.
+      const controllers = m.all ?? [m];
+      const dark = controllers.map((move) => move.dark);
+      for (const move of controllers) move.dark = 0;
       m.drawBack(p, [canvas.ox + x, canvas.oy + y, canvas.w, canvas.h]);
-      m.dark = dark;
+      for (const [i, move] of controllers.entries()) move.dark = dark[i];
       return;
     }
     if (drawExtra) return drawExtra(m, p);
@@ -187,7 +310,7 @@ function capture(id, m, sec, options = {}) {
       m.draw(p);
       m.arrows = arrows;
     } else m.draw(p);
-  }, { fixed, cue });
+  }, { fixed, cue, screenLayers: { screen_tint: strip } });
 }
 
 function special(id, Ctor, name, sec, options = {}) {
@@ -309,7 +432,6 @@ for (const [id, Ctor, skill, release, cue, sec] of [
 }
 
 // Grand moves sample the film's own fields and render at their actual anchor.
-const view = [480, 270, 158, 204];
 const sections = {
   hole: {
     mod: hole, start: 0.20, end: 7.8,
@@ -328,8 +450,16 @@ for (const [id, { mod, start, end, pace, marks }] of Object.entries(sections)) {
   for (const [key, mark] of Object.entries(marks)) events[key] = clock.findIndex((t) => t >= mark) * STEP;
   const opts = { ...mod.meta.options, scene: false, enemies: false, zoom: false, view };
   record(id, clock.length * STEP, () => {}, (p, layer, t) => {
-    mod[layer === "back" ? "drawBack" : "draw"](p, clock[Math.round(t / STEP)], opts);
-  }, { fixed: true, events });
+    const time = clock[Math.round(t / STEP)];
+    if (layer === "back") return;
+    if (layer === "screen_back") return mod.drawBack(p, time, opts);
+    const riftPass = { front: "local", screen_flash: "flash", screen_front: "screen_fx" }[layer];
+    mod.draw(p, time, { ...opts, riftPass });
+  }, { fixed: true, events, screenLayers: {
+    screen_back: screen,
+    screen_flash: screen,
+    ...(id === "bloom" ? { screen_front: screen } : {}),
+  } });
 }
 
 const grave = controller(GraveArts, "grave");
@@ -445,8 +575,13 @@ const pact = new Curse(stage);
 pact.cast();
 record("blood_pact", 1.20, (dt) => pact.update(dt), (p, layer) => {
   if (layer === "front") pact.draw(p);
-  else pact.drawBack(p, [-112, -103, 224, 129]);
-});
+  else if (layer === "screen_tint") tintStrip(pact, p);
+  else {
+    const ground = Object.create(p);
+    ground.blend = () => {};
+    pact.drawBack(ground, [-112, -103, 224, 129]);
+  }
+}, { screenLayers: { screen_tint: strip } });
 
 const crcTable = Array.from({ length: 256 }, (_, i) => {
   for (let j = 0; j < 8; j++) i = (i & 1 ? 0xedb88320 : 0) ^ (i >>> 1);
@@ -476,5 +611,5 @@ for (const file of readdirSync(output)) {
   const match = /^atlas_(\d+)\.png(?:\.import)?$/.exec(file);
   if (match && Number(match[1]) >= sheets.length) rmSync(new URL(file, output));
 }
-writeFileSync(new URL("clips.json", output), JSON.stringify({ clips, aliases }, null, 0) + "\n");
+writeFileSync(new URL("clips.json", output), JSON.stringify({ clips, aliases, view }, null, 0) + "\n");
 console.log(`Exported ${Object.keys(clips).length} animations in ${sheets.length} atlases`);

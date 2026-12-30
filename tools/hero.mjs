@@ -1,8 +1,7 @@
 // 주인공 그림. 리그에서는 관절 좌표(skeleton)만 가져오고 몸, 옷, 머리는 여기서 직접 그린다.
 // 디자인 원칙: 전신이 검은 가는 몸, 작은 머리, 길게 휘날리는 머리카락, 빛나는 눈. 위·앞의 빛 한 줄로 형태를 드러낸다.
 // 큰 무기가 잘리지 않게 칸을 넉넉히 잡는다. scripts/player.gd의 CELL, player.tscn의 offset과 맞춘다.
-export const CELL_W = 128, CELL_H = 96;
-const FOOT_X = 64, FOOT_Y = 80;
+export const CELL_W = 128, CELL_H = 96, FOOT_X = 64, FOOT_Y = 80;
 const SCALE = 1.16, LEG = 1.08; // LEG: 다리를 더 길게
 const K = 0.78; // 전체 축소. 방 틀(8px 칸)에 맞춰 키 34px 안팎
 
@@ -12,14 +11,14 @@ const C = {
 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, offWeapon, angle = 0, swing, arc, streak, flip } = {}) {
+export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, offWeapon, angle = 0, swing, arc, streak, flip, rigAligned = false, handOnly = false } = {}) {
   const raw = skeleton(pose).joints;
   const hipY = raw.pelvis[1];
   const J = {};
   for (const [name, [x, y]] of Object.entries(raw)) {
     // 골반 아래는 늘리되 발은 바닥에 둔다.
     const yy = y > hipY ? y * LEG : y + hipY * (LEG - 1);
-    J[name] = [x * SCALE, /^(ankle|toe)/.test(name) ? Math.min(yy * SCALE, -1.2) : yy * SCALE];
+    J[name] = rigAligned ? [x / K, y / K] : [x * SCALE, /^(ankle|toe)/.test(name) ? Math.min(yy * SCALE, -1.2) : yy * SCALE];
   }
 
   const canvas = new Array(CELL_W * CELL_H).fill(null);
@@ -78,7 +77,7 @@ export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, offWea
 
   const h = off(J.head, 0.5, 0.3);
   // 뒷머리: 길게 흘러내린 가닥
-  layer(({ poly }) => {
+  if (!handOnly) layer(({ poly }) => {
     strand(poly, off(h, -1, -1), { length: 22, width: 6, droop: 22, lift: -1, shift: 0.7, color: C.far });
     strand(poly, off(h, -1, 1), { length: 14, width: 5, droop: 22, lift: -3, shift: 1.2, color: C.far });
   }, false);
@@ -103,26 +102,28 @@ export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, offWea
     });
   };
 
-  arm("F", true);
-  leg("F", true);
+  if (!handOnly) {
+    arm("F", true);
+    leg("F", true);
+  }
 
-  layer(({ poly, limb }) => {
+  if (!handOnly) layer(({ poly, limb }) => {
     limb(J.pelvis, J.waist, 1.5, 1.05, C.black);
     poly([at(J.waist, -1.1, -0.5), at(J.chest, -2.6, 1.5), at(J.neck, -1.8, 0), at(J.neck, 1.3, 0), at(J.chest, 2.8, 1), at(J.waist, 1.1, -0.5)], C.black);
     limb(J.neck, h, 0.9, 0.9, C.black);
   }, false);
 
-  leg("N", false);
+  if (!handOnly) leg("N", false);
 
   // 찢어진 옷자락 두 갈래
-  layer(({ poly }) => {
+  if (!handOnly) layer(({ poly }) => {
     const sway = Math.sin(phase) * 1.8, trail = 5 + wind * 11;
     const hem = at(J.pelvis, -1.5, 0);
     poly([at(J.waist, -1.3, 0), at(J.waist, 1, 0), at(J.pelvis, 0, -2), [hem[0] - trail * 0.5, hem[1] + 11 - wind * 6], [hem[0] - trail * 0.45, hem[1] + 6 - wind * 3], [hem[0] - trail, hem[1] + 9 - wind * 7 + sway], [hem[0] - trail * 0.4, hem[1] + 1 - wind]], C.black);
   }, false);
 
   // 머리와 휘날리는 머리카락
-  layer(({ limb, poly, dot }) => {
+  if (!handOnly) layer(({ limb, poly, dot }) => {
     limb(off(h, 0, -0.5), off(h, 0.5, 0.9), 2.7, 2, C.black);
     strand(poly, off(h, 0, -2.2), { length: 27, width: 7, droop: 17, lift: 4, shift: 0, color: C.black });
     strand(poly, off(h, -1, 0), { length: 21, width: 6, droop: 19, lift: 0, shift: 0.5, color: C.black });
@@ -132,7 +133,14 @@ export function drawHero(skeleton, pose, { wind = 0.2, phase = 0, weapon, offWea
     dot(off(h, 1.8, 0), C.eye); dot(off(h, 2.8, 0), C.eye);
   }, false);
 
-  arm("N", false);
+  if (handOnly) {
+    layer(({ limb }) => {
+      const hand = J.handN;
+      limb(hand, mix(J.elbowN, hand, 1.1), 1.2, 0.8, C.black);
+    }, false);
+  } else {
+    arm("N", false);
+  }
 
   // 바깥 테두리: 위와 앞은 빛, 나머지는 어두운 선
   for (let pass = 0; pass < 2; pass++) {

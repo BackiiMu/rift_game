@@ -93,6 +93,11 @@ func _draw() -> void:
 
 func _draw_layer(on: Node2D, layer: String) -> void:
 	var feet := combat.player.position
+	if layer == "back":
+		_draw_screen(on, "screen_back")
+		_draw_screen(on, "screen_tint")
+	else:
+		_draw_screen(on, "screen_flash")
 	if _art != "":
 		var fixed: bool = PracticeArt.clip(_art).get("fixed", false)
 		var at := _anchor - feet if fixed else Vector2.ZERO
@@ -117,3 +122,12 @@ func _draw_layer(on: Node2D, layer: String) -> void:
 	for i in combat._shots.size():
 		var at := combat._held_arrow(i)
 		PracticeArt.draw_frame(on, PracticeArt.sample("projectile_held", _phase, layer), at - feet, 1.0, combat._shots[i].angle())
+	_draw_screen(on, "screen_front")
+
+func _draw_screen(on: CanvasItem, layer: String) -> void:
+	var tint := layer == "screen_tint"
+	if _art != "":
+		var face := _facing if PracticeArt.clip(_art).get("fixed", false) else float(combat.player.facing)
+		PracticeArt.draw_screen_frame(on, PracticeArt.sample(_art, _time, layer), face, tint)
+	for f: Dictionary in _active:
+		PracticeArt.draw_screen_frame(on, PracticeArt.sample(f.id, f.age, layer), f.face, tint)
